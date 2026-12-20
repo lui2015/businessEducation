@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="fresh" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>个人商学院 · 系统学会互联网商业模式</title>
+<meta name="description" content="用主流商业知识框架、真实案例与实操模板，系统学会互联网商业模式，从看懂生意到做出自己的生意。">
+<link rel="stylesheet" href="assets/styles.css">
+<script>
+  // 首屏前注入主题偏好，避免闪烁（F7）
+  try {
+    var s = JSON.parse(localStorage.getItem('bizschool.v1') || '{}');
+    document.documentElement.dataset.theme = s.theme === 'cyber' ? 'cyber' : 'fresh';
+    document.documentElement.dataset.motion = s.motion === false ? 'off' : 'on';
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div class="bg-decor" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-inner container">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true">B</span>
+      <span class="brand-text">个人商学院<small>BizSchool</small></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#/" data-nav="home">首页</a>
+      <a href="#/frameworks" data-nav="frameworks">框架库</a>
+      <a href="#/paths" data-nav="paths">学习路径</a>
+      <a href="#/contents" data-nav="contents">内容中心</a>
+      <a href="#/tools" data-nav="tools">实操工具</a>
+      <a href="#/mentors" data-nav="mentors">跟谁学</a>
+    </nav>
+    <form class="topsearch" id="topsearch" role="search">
+      <span aria-hidden="true" class="search-icon">⌕</span>
+      <input type="search" name="q" placeholder="搜索框架 / 案例 / 大咖" aria-label="全站搜索">
+    </form>
+    <button class="icon-btn" data-action="toggle-theme" title="切换界面风格" aria-label="切换界面风格"><span class="theme-glyph">◐</span></button>
+    <a class="btn btn-ghost top-account" href="#/settings" id="account-btn">登录 / 设置</a>
+  </div>
+</header>
+
+<main id="app" class="container" tabindex="-1"></main>
+
+<footer class="footer container">
+  <div>
+    <strong>个人商学院 BizSchool</strong>
+    <span class="muted"> · 把生意看懂，再把生意做出来</span>
+  </div>
+  <div class="muted small">内容仅用于学习交流，不构成商业、投资或财务建议 · <a href="#/settings">设置与数据</a></div>
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/sanitize.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
