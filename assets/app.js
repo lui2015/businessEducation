@@ -81,19 +81,6 @@
     var recents = pub.slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).slice(0, 5);
     var recFws = ['bmc', 'model-types', 'unit-economics', 'lean-canvas', 'aarrr', 'moat'].map(fw);
     return `
-    <section class="hero">
-      <div class="eyebrow">Personal Business School · 系统学，动手做</div>
-      <h1>把生意看懂，再把生意做出来</h1>
-      <p>用主流商业知识框架搭骨架，用真实案例和实操模板练手，把你自己的 HTML 笔记归档进来——一个能持续生长的个人商学院。</p>
-      <div class="btn-row"><a class="btn btn-primary" href="#/paths">从一条学习路径开始 →</a><a class="btn" href="#/frameworks">浏览框架图谱</a></div>
-      <div class="hero-stats">
-        <div><b>${D.frameworks.length}</b><span>知识框架</span></div>
-        <div><b>${D.cases.length}</b><span>真实案例</span></div>
-        <div><b>${D.paths.length}</b><span>学习路径</span></div>
-        <div><b>2</b><span>可切换风格</span></div>
-      </div>
-    </section>
-
     <section class="section">
       <div class="section-head"><div><h2>按做生意的顺序学</h2><p>不是名词列表，是一条从看懂到放大的链路</p></div><a class="btn btn-sm" href="#/frameworks?view=graph">查看图谱</a></div>
       <div class="stage-strip">${D.stages.map(function (s) {

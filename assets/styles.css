@@ -217,28 +217,6 @@ html[data-theme="cyber"] .status-published { color: var(--accent); }
 .aside-card { background: var(--panel); border: var(--border-soft); border-radius: var(--radius); padding: 18px; }
 html[data-theme="cyber"] .aside-card { border-color: var(--line); }
 
-.hero {
-  position: relative; overflow: hidden;
-  border: var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow); padding: 42px 40px;
-  background: var(--panel);
-}
-html[data-theme="fresh"] .hero { background: linear-gradient(120deg, #E6F8F0 0%, #FFFDF7 55%, #EAF3FF 100%); }
-html[data-theme="cyber"] .hero { background: linear-gradient(120deg, rgba(0,240,255,.10), rgba(19,26,42,.4) 50%, rgba(255,46,151,.09)); }
-.hero::after {
-  content: "BIZ"; position: absolute; right: -14px; bottom: -46px;
-  font-family: var(--font-title); font-size: 170px; font-weight: 800;
-  color: var(--accent); opacity: .09; pointer-events: none;
-}
-html[data-theme="cyber"] .hero h1 { text-shadow: 0 0 18px rgba(0, 240, 255, .35); }
-.hero .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .18em; color: var(--accent-ink); text-transform: uppercase; }
-html[data-theme="cyber"] .hero .eyebrow { color: var(--accent); }
-.hero h1 { max-width: 20ch; }
-.hero p { max-width: 56ch; color: var(--ink-2); font-size: 16px; }
-.hero-stats { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 22px; }
-.hero-stats b { display: block; font-family: var(--font-title); font-size: 24px; }
-.hero-stats span { font-size: 12px; color: var(--ink-2); }
-
 .stage-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .stage-cell {
   border: var(--border-soft); border-radius: var(--radius-sm); background: var(--panel);
@@ -389,16 +367,8 @@ html[data-theme="cyber"] #toast { background: var(--accent); color: #06232B; }
 .footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 30px 0 40px; margin-top: 50px; border-top: var(--border-soft); }
 .footer a { text-decoration: underline; }
 
-/* 漫画清新风专属装饰 */
-html[data-theme="fresh"] .hero::before {
-  content: "✦ 开学啦"; position: absolute; top: 18px; right: 22px;
-  background: var(--accent-3); color: #fff; font-size: 12px; font-weight: 800;
-  padding: 5px 14px; border: var(--border); border-radius: 999px;
-  transform: rotate(7deg); box-shadow: var(--shadow-sm);
-}
+/* 主题专属装饰 */
 html[data-theme="fresh"] .card-outlined { border-width: var(--border-w); }
-/* 赛博朋克专属装饰 */
-html[data-theme="cyber"] .hero h1::after { content: "_"; color: var(--accent); }
 html[data-theme="cyber"] .card-outlined:hover { box-shadow: 0 0 20px rgba(0,240,255,.16); }
 
 /* 动效偏好 */
@@ -425,8 +395,6 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 @media (max-width: 620px) {
   .container { width: min(100% - 24px, 1180px); }
   .grid-2, .grid-3, .grid-4, .form-grid, .calc-out { grid-template-columns: 1fr; }
-  .hero { padding: 28px 22px; }
-  .hero-stats { gap: 16px; }
   .reader { padding: 20px 16px; }
   .stage-strip, .canvas-grid { grid-template-columns: 1fr; }
   .topsearch { flex: 1; }
