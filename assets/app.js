@@ -13,6 +13,15 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function stage(id) { return D.stages.filter(function (s) { return s.id === id; })[0] || { name: '其他', question: '' }; }
+  /* ---- 体系骨架查询 ---- */
+  function layer(id) { return D.layers.filter(function (x) { return x.id === id; })[0] || null; }
+  function moduleById(id) { return D.modules.filter(function (x) { return x.id === id; })[0] || null; }
+  function modulesInLayer(id) { return D.modules.filter(function (m) { return m.layerId === id; }).sort(function (a, b) { return a.order - b.order; }); }
+  function moduleOf(fwId) {
+    return D.modules.filter(function (m) { return m.frameworkIds.indexOf(fwId) >= 0; })[0] || null;
+  }
+  function relationsOf(id) { return D.relations.filter(function (r) { return r.from === id || r.to === id; }); }
+  function relName(type) { return (D.relationTypes[type] || {}).label || type; }
   function fw(id) { return D.frameworks.filter(function (f) { return f.id === id; })[0]; }
   function path(id) { return D.paths.filter(function (p) { return p.id === id; })[0]; }
   function date(iso) { try { return String(iso).slice(0, 10); } catch (e) { return ''; } }
@@ -82,10 +91,10 @@
     var recFws = ['bmc', 'model-types', 'unit-economics', 'lean-canvas', 'aarrr', 'moat'].map(fw);
     return `
     <section class="section">
-      <div class="section-head"><div><h2>按做生意的顺序学</h2><p>不是名词列表，是一条从看懂到放大的链路</p></div><a class="btn btn-sm" href="#/frameworks?view=graph">查看图谱</a></div>
-      <div class="stage-strip">${D.stages.map(function (s) {
-        var n = D.frameworks.filter(function (f) { return f.stage === s.id; }).length;
-        return `<a class="stage-cell" href="#/frameworks?stage=${esc(s.id)}"><span class="num">0${s.order} / ${n} 个框架</span><b>${esc(s.name)}</b><small>${esc(s.question)}</small></a>`;
+      <div class="section-head"><div><h2>互联网商业的四层结构</h2><p>从外部结构到长期经营，每一层的产出是下一层的输入</p></div><a class="btn btn-sm" href="#/frameworks">查看体系骨架</a></div>
+      <div class="stage-strip">${D.layers.map(function (l) {
+        var n = modulesInLayer(l.id).reduce(function (sum, m) { return sum + m.frameworkIds.length; }, 0);
+        return `<a class="stage-cell" href="${esc(fwHref('structure', l.id))}"><span class="num">L${l.order} / ${n} 个框架</span><b>${esc(l.name)}</b><small>${esc(l.question)}</small></a>`;
       }).join('')}</div>
     </section>
 
@@ -127,28 +136,171 @@
     </div>`;
   }
 
-  /* ---------------- 框架库 / 图谱 ---------------- */
+  /* ---------------- 框架体系：骨架 / 路径 / 关系 / 列表 ---------------- */
+  var STAGE_LAYER = { understand: 'context', design: 'design', validate: 'validate', grow: 'scale', operate: 'scale' };
+  function fwHref(view, lay) {
+    var p = [];
+    if (view && view !== 'structure') p.push('view=' + view);
+    if (lay) p.push('layer=' + lay);
+    return '#/frameworks' + (p.length ? '?' + p.join('&') : '');
+  }
   function frameworksView(q) {
-    var st = q.get('stage') || '', graph = q.get('view') === 'graph';
-    var list = D.frameworks.filter(function (f) { return !st || f.stage === st; });
-    var filterChips = chips([{ value: '', label: '全部 ' + D.frameworks.length }].concat(D.stages.map(function (s) {
-      return { value: s.id, label: s.name + ' ' + D.frameworks.filter(function (f) { return f.stage === s.id; }).length };
-    })), st, function (v) { return '#/frameworks' + (v ? '?stage=' + v : '') + (graph ? (v ? '&' : '?') + 'view=graph' : ''); });
-    var body;
-    if (graph) {
-      body = `<div class="graph"><div class="graph-row">${D.stages.map(function (s) {
-        return `<div class="graph-col"><div class="graph-title">0${s.order} · ${esc(s.name)} <span class="muted">(${esc(s.question)})</span></div>
-          ${D.frameworks.filter(function (f) { return f.stage === s.id; }).map(function (f) {
-            return `<a class="graph-node" href="#/frameworks/${esc(f.id)}">${esc(f.name)}</a>`;
-          }).join('')}</div>`;
-      }).join('')}</div></div><p class="muted small" style="margin-top:10px">图谱按 §5.2 的阶段分层组织；点击节点进入框架详情。节点关系在详情页的「关联框架」中体现。</p>`;
-    } else {
-      body = `<div class="grid grid-3">${list.map(cardFramework).join('')}</div>`;
-    }
-    return `<div class="section-head" style="margin-top:26px"><div><h1>框架库</h1><p>${D.frameworks.length} 个主流商业知识框架，按「认知 → 设计 → 验证 → 增长 → 经营」组织</p></div>
-      <div class="btn-row"><a class="btn btn-sm ${graph ? 'btn-primary' : ''}" href="#/frameworks${st ? '?stage=' + esc(st) : ''}${graph ? '' : (st ? '&' : '?') + 'view=graph'}">${graph ? '当前：图谱' : '图谱视图'}</a>
-      <a class="btn btn-sm ${graph ? '' : 'btn-primary'}" href="#/frameworks${st ? '?stage=' + esc(st) : ''}">列表视图</a></div></div>
-      <div style="margin-bottom:18px">${filterChips}</div>${body}`;
+    var view = q.get('view') || 'structure';
+    if (q.get('view') === 'graph') view = 'structure';           // 兼容旧链接
+    var lay = STAGE_LAYER[q.get('layer') || q.get('stage') || ''] || q.get('layer') || q.get('stage') || '';
+    if (!['structure', 'path', 'relations', 'list'].includes(view)) view = 'structure';
+    if (lay && !layer(lay)) lay = '';
+    var tabs = [{ value: 'structure', label: '体系骨架' }, { value: 'path', label: '认知路径' },
+                { value: 'relations', label: '关系清单' }, { value: 'list', label: '框架列表' }];
+    var body = view === 'structure' ? blueprintView(lay)
+             : view === 'path' ? cognitivePathView()
+             : view === 'relations' ? relationsView()
+             : groupedListView(lay);
+    return `<div class="section-head" style="margin-top:26px"><div><h1>互联网商业框架体系</h1>
+      <p>${D.layers.length} 层 · ${D.modules.length} 模块 · ${D.frameworks.length} 个框架 · ${D.relations.length} 条关系，先看结构，再看内容</p></div></div>
+      <div class="stack" style="margin-bottom:20px">
+        ${chips(tabs, view, function (v) { return fwHref(v, lay); })}
+        ${chips([{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
+          return { value: l.id, label: 'L' + l.order + ' ' + l.short };
+        })), lay, function (v) { return fwHref(view, v); })}
+      </div>${body}`;
+  }
+
+  function mainlineHtml() {
+    return `<div class="bp-mainline">${D.layers.map(function (l, i) {
+      return `${i ? '<span class="bp-main-arrow" aria-hidden="true">→</span>' : ''}
+        <a class="bp-chain-node" data-layer="${esc(l.id)}" href="${esc(fwHref('structure', l.id))}">
+          <span class="bp-chain-no">L${l.order}</span><b>${esc(l.name)}</b><small>${esc(l.short)} · ${esc(l.question)}</small></a>`;
+    }).join('')}</div>
+    <div class="bp-loop">↺ 反馈回路：增长与经营数据回流到「验证与单位经济」「价值与模式设计」，修正假设后重走主线（非一次性流程）</div>`;
+  }
+  function legendHtml() {
+    return `<div class="bp-legend">${['flow', 'support', 'feedback'].map(function (t) {
+      return `<div class="bp-legend-item"><span class="bp-line-sample rel-${t}"></span>
+        <div><b>${esc(relName(t))}</b><span class="muted small">${esc(D.relationTypes[t].desc)}</span></div></div>`;
+    }).join('')}</div>`;
+  }
+  function blueprintView(lay) {
+    var layers = D.layers.filter(function (l) { return !lay || l.id === lay; });
+    return `<div class="notice">结构骨架先行：每层回答一类问题并产出下一层的输入；模块之间用连线表达流向、支撑与反馈。点击模块看它的上下游关系，点击框架名进入详情，后续内容按模块逐步补充。</div>
+      <section class="section"><div class="section-head"><div><h2>主干路径</h2><p>从外部结构到长期经营，四层依次递进</p></div></div>${mainlineHtml()}</section>
+      <div class="section-head" style="margin-top:26px"><div><h2>体系骨架</h2><p>层级 → 模块 → 框架，连线表示模块间的逻辑关系</p></div>
+        ${lay ? `<a class="btn btn-sm" href="${esc(fwHref('structure', ''))}">查看完整骨架</a>` : ''}</div>
+      ${legendHtml()}
+      <div class="blueprint" id="blueprint">
+        <svg class="bp-links" aria-hidden="true"></svg>
+        ${layers.map(function (l) {
+          return `<div class="bp-layer" data-layer="${esc(l.id)}" style="--lc:var(--layer-${l.order})">
+            <div class="bp-layer-label"><span class="bp-layer-no">L${l.order}</span><b>${esc(l.name)}</b>
+              <small>${esc(l.question)}</small><div class="bp-layer-logic">${esc(l.logic)}</div>
+              <div class="bp-layer-out">产出：${esc(l.output)}</div></div>
+            <div class="bp-modules">${modulesInLayer(l.id).map(function (m) {
+              return `<a class="bp-module" data-module="${esc(m.id)}" href="#/frameworks/module/${esc(m.id)}">
+                <div class="spread"><b>${esc(m.name)}</b><span class="chip tag-2">${m.frameworkIds.length} 框架</span></div>
+                <div class="muted small">${esc(m.question)}</div>
+                <div class="bp-fw">${m.frameworkIds.map(function (id) { return `<span>${esc(fw(id) ? fw(id).name : id)}</span>`; }).join('')}</div>
+                ${m.frameworkIds.length < 3 ? '<div class="bp-todo">骨架已定 · 内容待补充</div>' : ''}</a>`;
+            }).join('')}</div></div>`;
+        }).join('')}
+      </div>
+      <p class="muted small" style="margin-top:10px">悬停连线可查看该关系的逻辑说明；回环虚线为反馈关系，不表示执行顺序。</p>`;
+  }
+
+  function cognitivePathView() {
+    return `<div class="notice">认知路径按「输入 → 回答的问题 → 产出 → 与下一步的衔接」串起 ${D.cognitivePath.length} 个模块，每一步都能回到骨架里定位。</div>
+      <div class="cp-chain">${D.cognitivePath.map(function (p) {
+        var m = moduleById(p.moduleId), l = layer(m.layerId);
+        return `<div class="cp-step" style="--lc:var(--layer-${l.order})">
+          <div class="cp-no">${String(p.step).padStart(2, '0')}<small>L${l.order}</small></div>
+          <div class="cp-body"><div class="spread"><b>${esc(p.question)}</b>
+            <a class="chip" href="#/frameworks/module/${esc(m.id)}">${esc(m.name)} ↗</a></div>
+            <div class="cp-io"><span><i>输入</i>${esc(p.input)}</span><span class="cp-arrow" aria-hidden="true">→</span><span><i>输出</i>${esc(p.output)}</span></div>
+            <div class="cp-bridge">↳ 衔接下一步：${esc(p.bridge)}</div></div></div>`;
+      }).join('')}</div>`;
+  }
+
+  function relationsView() {
+    var byType = function (t) { return D.relations.filter(function (r) { return r.type === t; }); };
+    var rows = D.relations.map(function (r) {
+      return `<tr><td><a href="#/frameworks/module/${esc(r.from)}">${esc(moduleById(r.from).name)}</a></td>
+        <td><span class="rel-tag rel-${r.type}">${esc(relName(r.type))}</span></td>
+        <td><a href="#/frameworks/module/${esc(r.to)}">${esc(moduleById(r.to).name)}</a></td><td class="muted">${esc(r.logic)}</td></tr>`;
+    }).join('');
+    return `<div class="section-head"><div><h2>模块关系清单</h2><p>${D.relations.length} 条关系：${['flow', 'support', 'feedback'].map(function (t) { return relName(t) + ' ' + byType(t).length + ' 条'; }).join(' · ')}</p></div></div>
+      ${legendHtml()}
+      <div class="table-wrap"><table class="table"><thead><tr><th>来源模块</th><th>关系</th><th>目标模块</th><th>逻辑说明</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <section class="section"><div class="section-head"><div><h2>各模块上下游</h2><p>上游提供输入，下游接收产出；反馈关系单独标注</p></div></div>
+      <div class="grid grid-2">${D.modules.map(function (m) {
+        var up = D.relations.filter(function (r) { return r.to === m.id; });
+        var down = D.relations.filter(function (r) { return r.from === m.id; });
+        return `<div class="card"><div class="spread"><b>${esc(m.name)}</b><span class="chip tag-2">L${layer(m.layerId).order}</span></div>
+          <div class="small" style="margin-top:8px"><span class="muted">上游：</span>${up.length ? up.map(function (r) {
+            return `<a class="chip tag-2" href="#/frameworks/module/${esc(r.from)}">${esc(moduleById(r.from).name)}${r.type === 'feedback' ? ' ↺' : ''}</a>`;
+          }).join(' ') : '<span class="muted">起点</span>'}</div>
+          <div class="small" style="margin-top:8px"><span class="muted">下游：</span>${down.map(function (r) {
+            return `<a class="chip tag-2" href="#/frameworks/module/${esc(r.to)}">${esc(moduleById(r.to).name)}${r.type === 'feedback' ? ' ↺' : ''}</a>`;
+          }).join(' ') || '<span class="muted">终点</span>'}</div></div>`;
+      }).join('')}</div></section>`;
+  }
+
+  function groupedListView(lay) {
+    var layers = D.layers.filter(function (l) { return !lay || l.id === lay; });
+    return `<div class="notice">框架按「层级 → 模块」分组；每个模块标明回答的问题与输入输出，缺内容的模块保留骨架位置，后续按模块补充。</div>
+      ${layers.map(function (l) {
+        return `<section class="section"><div class="section-head"><div><h2>L${l.order} ${esc(l.name)}</h2>
+          <p>${esc(l.question)} · 产出：${esc(l.output)}</p></div><a class="btn btn-sm" href="${esc(fwHref('structure', l.id))}">看骨架位置</a></div>
+          ${modulesInLayer(l.id).map(function (m) {
+            return `<div class="bp-group"><div class="spread"><div><b>${esc(m.name)}</b>
+              <span class="muted small"> · ${esc(m.question)}</span></div>
+              <a class="btn btn-sm" href="#/frameworks/module/${esc(m.id)}">模块详情</a></div>
+              <div class="grid grid-3" style="margin-top:12px">${m.frameworkIds.map(function (id) { return cardFramework(fw(id)); }).join('')}</div>
+              ${m.frameworkIds.length < 3 ? '<div class="bp-todo" style="margin-top:10px">骨架已定 · 后续补充该模块的更多框架与案例</div>' : ''}</div>`;
+          }).join('')}</section>`;
+      }).join('')}`;
+  }
+
+  function moduleView(id) {
+    var m = moduleById(id); if (!m) return notFound();
+    var l = layer(m.layerId);
+    var up = D.relations.filter(function (r) { return r.to === m.id; });
+    var down = D.relations.filter(function (r) { return r.from === m.id; });
+    var step = D.cognitivePath.filter(function (p) { return p.moduleId === m.id; })[0];
+    var relRows = function (list, label) {
+      return list.length ? list.map(function (r) {
+        var other = moduleById(label === '上游' ? r.from : r.to);
+        return `<div class="list-item"><div class="li-main"><b>${label} · ${esc(other.name)}
+          <span class="rel-tag rel-${r.type}">${esc(relName(r.type))}</span></b><div class="li-sub">${esc(r.logic)}</div></div>
+          <a class="btn btn-sm" href="#/frameworks/module/${esc(other.id)}">查看模块</a></div>`;
+      }).join('') : '<p class="muted small">无</p>';
+    };
+    return `<div style="margin-top:22px"><a class="muted small" href="#/frameworks">← 返回框架体系</a> ·
+      <a class="muted small" href="${esc(fwHref('structure', l.id))}">L${l.order} ${esc(l.name)}</a></div>
+      <div class="spread" style="margin:14px 0 20px"><div>
+        <div class="chip-row" style="margin-bottom:8px"><span class="chip">L${l.order} ${esc(l.short)}</span>
+          <span class="chip tag-2">第 ${step ? step.step : '-'} 步 · 认知路径</span>
+          <span class="chip tag-2">${m.frameworkIds.length} 个框架</span></div>
+        <h1 style="margin:0">${esc(m.name)}</h1><p class="muted" style="margin:6px 0 0">${esc(m.question)}</p></div>
+        <a class="btn btn-sm btn-primary" href="${esc(fwHref('structure', l.id))}">在骨架中定位 →</a></div>
+      <div class="layout"><div class="stack">
+        <div class="card"><div class="panel-title">这一模块在体系中做什么</div>
+          <div class="cp-io"><span><i>输入</i>${esc(m.input)}</span><span class="cp-arrow" aria-hidden="true">→</span><span><i>输出</i>${esc(m.output)}</span></div>
+          <p class="muted small" style="margin:12px 0 0"><b>层级逻辑：</b>${esc(l.logic)}</p></div>
+        <div class="card"><div class="panel-title">包含框架（${m.frameworkIds.length}）</div>
+          <div class="grid grid-2">${m.frameworkIds.map(function (fid) { return cardFramework(fw(fid)); }).join('')}</div>
+          ${m.frameworkIds.length < 3 ? '<div class="bp-todo" style="margin-top:12px">骨架已定 · 内容按模块逐步补充</div>' : ''}</div>
+        <div class="card"><div class="panel-title">上游：谁给我输入 / 谁回流给我</div><div class="list">${relRows(up, '上游')}</div></div>
+        <div class="card"><div class="panel-title">下游：我的产出给谁 / 我回流给谁</div><div class="list">${relRows(down, '下游')}</div></div>
+      </div><aside class="stack">
+        <div class="aside-card"><div class="panel-title">认知路径中的位置</div>
+          ${step ? `<p class="small"><b>第 ${step.step} 步：${esc(step.question)}</b></p>
+            <p class="muted small">输入 ${esc(step.input)} → 输出 ${esc(step.output)}</p>
+            <div class="notice">衔接下一步：${esc(step.bridge)}</div>
+            <a class="btn btn-sm" href="${esc(fwHref('path', ''))}" style="margin-top:12px">查看完整认知路径</a>` : '<p class="muted small">暂无</p>'}</div>
+        <div class="aside-card"><div class="panel-title">四层结构</div><div class="stack">${D.layers.map(function (x) {
+          return `<a class="muted small" href="${esc(fwHref('structure', x.id))}">L${x.order} ${esc(x.name)} →</a>`;
+        }).join('')}</div></div>
+        <div class="aside-card"><div class="panel-title">关系图例</div>${legendHtml()}</div>
+      </aside></div>`;
   }
 
   function frameworkView(id) {
@@ -168,9 +320,10 @@
          }).join('')}</div><button class="btn btn-primary btn-sm" data-action="save-generic" data-id="${esc(id)}">保存模板</button>`
       : `<div class="notice">该框架配套专门的实操工具，填写结果会自动保存。</div>
          <a class="btn btn-primary" href="#/tools/${tpl.type === 'unit' ? 'unit' : 'canvas'}">打开${tpl.type === 'unit' ? '单位经济计算器' : '商业模式画布'} →</a>`;
-    return `<div style="margin-top:22px"><a class="muted small" href="#/frameworks">← 返回框架库</a></div>
+    var mod = moduleOf(f.id), lay = mod ? layer(mod.layerId) : null;
+    return `<div style="margin-top:22px"><a class="muted small" href="#/frameworks">← 返回框架体系</a>${mod ? ` · <a class="muted small" href="#/frameworks/module/${esc(mod.id)}">L${lay.order} ${esc(lay.name)} / ${esc(mod.name)}</a>` : ''}</div>
     <div class="spread" style="margin:12px 0 20px">
-      <div><div class="chip-row" style="margin-bottom:8px">${stageChip(f.stage)}<span class="chip tag-2">${esc(f.difficulty)}</span><span class="chip tag-2">约 ${f.minutes} 分钟</span></div>
+      <div><div class="chip-row" style="margin-bottom:8px">${mod ? `<a class="chip" href="${esc(fwHref('structure', lay.id))}">L${lay.order} ${esc(lay.short)} · ${esc(mod.name)}</a>` : ''}${stageChip(f.stage)}<span class="chip tag-2">${esc(f.difficulty)}</span><span class="chip tag-2">约 ${f.minutes} 分钟</span></div>
         <h1 style="margin:0">${esc(f.name)}</h1><p class="muted" style="margin:6px 0 0">${esc(f.oneLine)}</p></div>
       <div class="btn-row">
         <button class="btn btn-sm" data-action="favorite" data-id="${esc(f.id)}">${S.isFavorite(f.id) ? '★ 已收藏' : '☆ 收藏'}</button>
@@ -200,11 +353,23 @@
           return fw(r) ? `<a class="chip" href="#/frameworks/${esc(r)}">${esc(fw(r).name)}</a>` : '';
         }).join('')}</div></div>
         <div class="aside-card"><div class="panel-title">别名 / 检索词</div><div class="chip-row">${f.aliases.map(function (a) { return `<a class="chip tag-2" href="#/search?q=${encodeURIComponent(a)}">${esc(a)}</a>`; }).join('')}</div></div>
-        <div class="aside-card"><div class="panel-title">所在阶段</div>
-          <p class="small">${esc(stage(f.stage).name)} · ${esc(stage(f.stage).question)}</p>
-          <a class="btn btn-sm" href="#/frameworks?stage=${esc(f.stage)}">看同阶段框架</a></div>
-        <div class="aside-card"><div class="panel-title">五个阶段</div><div class="stack">${D.stages.map(function (s) {
-          return `<a class="muted small" href="#/frameworks?stage=${esc(s.id)}">0${s.order} ${esc(s.name)} →</a>`;
+        ${mod ? `<div class="aside-card"><div class="panel-title">在体系中的位置</div>
+          <p class="small"><b>L${lay.order} ${esc(lay.name)} → ${esc(mod.name)}</b></p>
+          <p class="muted small">${esc(mod.question)}</p>
+          <p class="muted small">输入：${esc(mod.input)}<br>输出：${esc(mod.output)}</p>
+          <div class="chip-row">${mod.frameworkIds.filter(function (x) { return x !== f.id; }).map(function (x) {
+            return `<a class="chip tag-2" href="#/frameworks/${esc(x)}">${esc(fw(x).name)}</a>`;
+          }).join('')}</div>
+          <div class="divider"></div>
+          <div class="small"><span class="muted">模块上游：</span>${D.relations.filter(function (r) { return r.to === mod.id; }).map(function (r) {
+            return `<a class="chip tag-2" href="#/frameworks/module/${esc(r.from)}">${esc(moduleById(r.from).name)}${r.type === 'feedback' ? ' ↺' : ''}</a>`;
+          }).join('')}</div>
+          <div class="small" style="margin-top:8px"><span class="muted">模块下游：</span>${D.relations.filter(function (r) { return r.from === mod.id; }).map(function (r) {
+            return `<a class="chip tag-2" href="#/frameworks/module/${esc(r.to)}">${esc(moduleById(r.to).name)}${r.type === 'feedback' ? ' ↺' : ''}</a>`;
+          }).join('')}</div>
+          <a class="btn btn-sm" style="margin-top:12px" href="#/frameworks/module/${esc(mod.id)}">查看模块详情</a></div>` : ''}
+        <div class="aside-card"><div class="panel-title">四层结构</div><div class="stack">${D.layers.map(function (l) {
+          return `<a class="muted small" href="${esc(fwHref('structure', l.id))}">L${l.order} ${esc(l.name)} →</a>`;
         }).join('')}</div></div>
       </aside>
     </div>`;
@@ -263,7 +428,9 @@
       <div class="stack" style="margin-bottom:18px">${chips(filters, type, function (v) { return '#/contents' + (v === 'all' ? '' : '?type=' + v); })}
       <div class="row"><label class="small muted" for="fw-filter">按框架筛选</label>
         <select id="fw-filter" style="max-width:260px"><option value="">全部框架</option>
-        ${D.frameworks.map(function (f) { return `<option value="${esc(f.id)}" ${fwFilter === f.id ? 'selected' : ''}>${esc(stage(f.stage).name)} · ${esc(f.name)}</option>`; }).join('')}</select></div></div>
+        ${D.layers.map(function (l) { return `<optgroup label="L${l.order} ${esc(l.name)}">${modulesInLayer(l.id).map(function (m) {
+          return m.frameworkIds.map(function (id) { return `<option value="${esc(id)}" ${fwFilter === id ? 'selected' : ''}>${esc(m.name)} · ${esc(fw(id).name)}</option>`; }).join('');
+        }).join('')}</optgroup>`; }).join('')}</select></div></div>
       ${list.length ? `<div class="list">${list.map(cardContent).join('')}</div>` : empty('这里还没有内容，先上传一篇自己的资料吧。', '#/upload', '去上传')}`;
   }
   function contentView(id) {
@@ -340,11 +507,14 @@
         <div class="field"><label>摘要</label><textarea id="up-summary" style="min-height:60px" maxlength="160" placeholder="一句话说明这份内容讲了什么">${esc(d.summary)}</textarea></div>
         <div class="field"><label>绑定框架（最多 5 个，至少建议 1 个）</label>
           <div style="max-height:210px;overflow:auto;border:var(--border-soft);border-radius:var(--radius-sm);padding:12px">
-          ${D.stages.map(function (s) {
-            return `<div style="margin-bottom:10px"><b class="small">${esc(s.name)}</b><div class="chip-row" style="margin-top:6px">
-              ${D.frameworks.filter(function (f) { return f.stage === s.id; }).map(function (f) {
-                return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-fw-check="${esc(f.id)}" ${(d.frameworkIds || []).indexOf(f.id) >= 0 ? 'checked' : ''}> ${esc(f.name)}</label>`;
-              }).join('')}</div></div>`;
+          ${D.layers.map(function (l) {
+            return `<div style="margin-bottom:10px"><b class="small">L${l.order} ${esc(l.name)}</b>
+              ${modulesInLayer(l.id).map(function (m) {
+                return `<div class="small muted" style="margin:6px 0 2px">${esc(m.name)}</div><div class="chip-row">
+                  ${m.frameworkIds.map(function (id) {
+                    return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-fw-check="${esc(id)}" ${(d.frameworkIds || []).indexOf(id) >= 0 ? 'checked' : ''}> ${esc(fw(id).name)}</label>`;
+                  }).join('')}</div>`;
+              }).join('')}</div>`;
           }).join('')}</div></div>
         <div class="form-grid">
           <div class="field"><label>可见性</label><select id="up-visibility">
@@ -549,8 +719,11 @@
         <div class="stack">${S.state.audit.slice(0, 12).map(function (l) {
           return `<div class="small"><b>${esc(l.action)}</b> <span class="muted">${esc(l.actor)} · ${esc(date(l.at))}</span><div class="muted">${esc(l.detail)}</div></div>`;
         }).join('') || '<p class="muted small">暂无记录</p>'}</div></div>
-        <div class="aside-card"><div class="panel-title">框架库分布</div>
-          ${D.stages.map(function (s) { return `<div class="spread small"><span>${esc(s.name)}</span><b>${D.frameworks.filter(function (f) { return f.stage === s.id; }).length}</b></div>`; }).join('')}</div>
+        <div class="aside-card"><div class="panel-title">骨架分布</div>
+          ${D.layers.map(function (l) {
+            var n = modulesInLayer(l.id).reduce(function (sum, m) { return sum + m.frameworkIds.length; }, 0);
+            return `<div class="spread small"><span>L${l.order} ${esc(l.short)} · ${modulesInLayer(l.id).length} 模块</span><b>${n}</b></div>`;
+          }).join('')}</div>
       </aside></div>`;
   }
   function searchView(qs) {
@@ -569,8 +742,15 @@
       return (m.name + (m.title || '') + (m.intro || '') + (m.tags || []).join(' ') +
         (m.docs || []).map(function (d) { return d.title + plain(d.body).slice(0, 400); }).join(' ')).toLowerCase().indexOf(key) >= 0;
     });
-    var total = fwHit.length + cHit.length + pHit.length + mHit.length;
+    var bHit = D.modules.filter(function (m) {
+      return (m.name + m.question + m.input + m.output).toLowerCase().indexOf(key) >= 0;
+    });
+    var total = fwHit.length + cHit.length + pHit.length + mHit.length + bHit.length;
     return `<div class="section-head" style="margin-top:26px"><div><h1>搜索「${esc(raw)}」</h1><p>命中 ${total} 条${alias ? ' · 别名已映射到「' + esc(fw(alias) ? fw(alias).name : alias) + '」' : ''}</p></div></div>
+      ${bHit.length ? `<section class="section"><h2>体系模块</h2><div class="list">${bHit.map(function (m) {
+        return `<a class="list-item" href="#/frameworks/module/${esc(m.id)}"><div class="li-main"><b>L${layer(m.layerId).order} · ${esc(m.name)}</b>
+          <div class="li-sub">${esc(m.question)} · ${m.frameworkIds.length} 框架</div></div></a>`;
+      }).join('')}</div></section>` : ''}
       ${fwHit.length ? `<section class="section"><h2>框架（${fwHit.length}）</h2><div class="grid grid-3">${fwHit.map(cardFramework).join('')}</div></section>` : ''}
       ${cHit.length ? `<section class="section"><h2>内容与案例（${cHit.length}）</h2><div class="list">${cHit.map(cardContent).join('')}</div></section>` : ''}
       ${pHit.length ? `<section class="section"><h2>学习路径</h2><div class="list">${pHit.map(function (p) { return `<a class="list-item" href="#/paths/${esc(p.id)}"><div class="li-main"><b>${esc(p.title)}</b><div class="li-sub">${esc(p.summary)}</div></div></a>`; }).join('')}</div></section>` : ''}
@@ -680,7 +860,10 @@
     if (!onMentorForm) mentorDraft = null;
     switch (parts[0]) {
       case undefined: case '': html = homeView(); nav = 'home'; break;
-      case 'frameworks': html = parts[1] ? frameworkView(parts[1]) : frameworksView(q); break;
+      case 'frameworks':
+        if (parts[1] === 'module' && parts[2]) html = moduleView(parts[2]);
+        else html = parts[1] ? frameworkView(parts[1]) : frameworksView(q);
+        break;
       case 'paths': html = parts[1] ? pathView(parts[1]) : pathsView(); break;
       case 'contents': html = parts[1] ? contentView(parts[1]) : contentsView(q); break;
       case 'upload': html = uploadView(q); nav = 'contents'; break;
@@ -720,8 +903,53 @@
     });
     var mPreview = $('[data-mentor-preview]');
     if (mPreview && mentorDraft && mentorDraft.doc) mPreview.srcdoc = Z.srcdoc(mentorDraft.doc.body, mentorDraft.doc.styles || []);
+    drawBlueprintLinks();
     updateReadProgress();
   }
+  /* 骨架关系连线：按模块卡片实际位置生成 SVG 曲线 */
+  function drawBlueprintLinks() {
+    var bp = $('#blueprint'), svg = bp && $('.bp-links', bp);
+    if (!svg) return;
+    var base = bp.getBoundingClientRect();
+    var w = bp.scrollWidth, h = bp.scrollHeight;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.style.width = w + 'px'; svg.style.height = h + 'px';
+    var defs = '<defs>' + ['flow', 'support', 'feedback'].map(function (t) {
+      return `<marker id="bp-arrow-${t}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0,0 L8,4 L0,8 z" style="fill:var(--rel-${t})"></path></marker>`;
+    }).join('') + '</defs>';
+    var paths = D.relations.map(function (r) {
+      var a = bp.querySelector('[data-module="' + r.from + '"]'), b = bp.querySelector('[data-module="' + r.to + '"]');
+      if (!a || !b) return '';
+      var ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+      var horizontal = Math.abs(br.left - ar.left) >= Math.abs(br.top - ar.top);
+      var x1, y1, x2, y2, d;
+      if (r.type === 'feedback') {
+        x1 = ar.right - base.left; y1 = ar.top - base.top + ar.height / 2;
+        x2 = br.left - base.left; y2 = br.top - base.top + br.height / 2;
+        var lift = h - 16;
+        d = 'M' + x1 + ' ' + y1 + ' C' + (x1 + 90) + ' ' + lift + ' ' + (x2 - 90) + ' ' + lift + ' ' + x2 + ' ' + y2;
+      } else if (horizontal) {
+        x1 = ar.right - base.left; y1 = ar.top - base.top + ar.height / 2;
+        x2 = br.left - base.left; y2 = br.top - base.top + br.height / 2;
+        var cx = (x1 + x2) / 2;
+        d = 'M' + x1 + ' ' + y1 + ' C' + cx + ' ' + y1 + ' ' + cx + ' ' + y2 + ' ' + x2 + ' ' + y2;
+      } else {
+        x1 = ar.left - base.left + ar.width / 2; y1 = ar.bottom - base.top;
+        x2 = br.left - base.left + br.width / 2; y2 = br.top - base.top;
+        var cy = (y1 + y2) / 2;
+        d = 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + cy + ' ' + x2 + ' ' + cy + ' ' + x2 + ' ' + y2;
+      }
+      return `<path class="bp-link rel-${r.type}" d="${d}" marker-end="url(#bp-arrow-${r.type})">
+        <title>${esc(moduleById(r.from).name)} → ${esc(moduleById(r.to).name)}｜${esc(relName(r.type))}：${esc(r.logic)}</title></path>`;
+    });
+    svg.innerHTML = defs + paths.join('');
+  }
+  var bpResizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(bpResizeTimer);
+    bpResizeTimer = setTimeout(drawBlueprintLinks, 120);
+  }, { passive: true });
   function updateReadProgress() {
     var bar = $('#read-progress');
     if (!bar) return;

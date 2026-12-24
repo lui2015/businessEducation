@@ -506,7 +506,113 @@
           '<p>建议配合精益画布与单位经济模型：前者圈出待验证假设，后者检查这张图在数字上是否成立。</p>' }] }
   ];
 
+  /* ============================================================
+     互联网商业框架体系 · 骨架（结构先行，内容按模块持续补充）
+     层级 Layer → 模块 Module → 框架 Framework
+     关系：flow 主线流向 / support 支撑输入 / feedback 反馈回流
+     ============================================================ */
+  var layers = [
+    { id: 'context', order: 1, name: '环境与产业结构', short: '看环境',
+      question: '机会在哪？行业结构允许谁赚钱？',
+      output: '机会与约束清单、行业的价值分布',
+      logic: '先看清外部结构（钱在哪个环节、谁有议价权），再谈自己做什么；这一层决定后面所有设计的边界。' },
+    { id: 'design', order: 2, name: '价值与模式设计', short: '做设计',
+      question: '为谁创造什么价值？钱从哪来？',
+      output: '客户与价值主张、一页商业模式、定价与收入假设',
+      logic: '把结构里的机会翻译成具体人群、具体价值和可收钱的模式；本层产出的都是"待验证假设"。' },
+    { id: 'validate', order: 3, name: '验证与单位经济', short: '做验证',
+      question: '需求真不真？账算不算得过来？',
+      output: '可证伪的假设、实验结果、单位经济与盈亏平衡测算',
+      logic: '设计层的假设在这里接受两道检验：需求侧用最小实验，财务侧用单位经济；不过关就回到设计层改。' },
+    { id: 'scale', order: 4, name: '增长与持续经营', short: '做放大',
+      question: '怎么放大？怎么跑得久？',
+      output: '增长机制、指标体系、成本结构与经营节奏',
+      logic: '账算得过来之后才谈放大；增长数据又回流到验证与设计，形成闭环而非一次性流程。' }
+  ];
+
+  var modules = [
+    { id: 'context-industry', layerId: 'context', order: 1, name: '宏观与行业结构',
+      question: '外部有哪些变化？价值沉淀在链条哪一环？',
+      input: '政策/经济/技术变化、公开行业信息', output: '机会清单、行业结构与价值分布',
+      frameworkIds: ['pest', 'five-forces', 'value-chain'] },
+    { id: 'context-position', layerId: 'context', order: 2, name: '竞争位置与壁垒',
+      question: '该站什么位置？什么能长期守住？',
+      input: '行业结构与自身资源', output: '战略站位、壁垒清单',
+      frameworkIds: ['strategy', 'moat'] },
+
+    { id: 'design-customer', layerId: 'design', order: 1, name: '客户与需求',
+      question: '谁在什么情境下要完成什么任务？',
+      input: '机会清单、访谈与行为观察', output: '细分人群、任务与价值主张',
+      frameworkIds: ['jtbd', 'value-proposition', 'stp'] },
+    { id: 'design-model', layerId: 'design', order: 2, name: '商业模式与收入',
+      question: '怎么创造、交付并获取价值？按什么收钱？',
+      input: '客户任务与价值主张、竞争站位', output: '商业模式画布、收入模式与定价假设',
+      frameworkIds: ['bmc', 'model-types', 'lean-canvas', 'pricing'] },
+    { id: 'design-platform', layerId: 'design', order: 3, name: '平台与生态结构',
+      question: '要不要做双边市场？网络效应从哪来？',
+      input: '供给与需求两侧是否同时存在', output: '平台结构、冷启动与治理假设',
+      frameworkIds: ['platform'] },
+
+    { id: 'validate-demand', layerId: 'validate', order: 1, name: '需求验证',
+      question: '最危险的假设能不能被证伪？',
+      input: '设计层的假设、客户任务', output: '实验结果、PMF 判断、坚持/转向决策',
+      frameworkIds: ['lean-startup', 'pmf', 'swot'] },
+    { id: 'validate-economics', layerId: 'validate', order: 2, name: '单位经济与财务',
+      question: '一个客户/一单是否算得过来？',
+      input: '定价与成本结构、留存假设', output: 'LTV/CAC、回本周期、盈亏平衡与现金跑道',
+      frameworkIds: ['unit-economics', 'cashflow'] },
+
+    { id: 'scale-growth', layerId: 'scale', order: 1, name: '增长机制与度量',
+      question: '怎么可持续地放大？盯哪个指标？',
+      input: '已验证的模式与单位经济', output: '增长漏斗/飞轮、留存曲线与指标树',
+      frameworkIds: ['aarrr', 'flywheel', 'retention', 'north-star'] },
+    { id: 'scale-operation', layerId: 'scale', order: 2, name: '经营与效率',
+      question: '怎么把增长变成长期效率与目标节奏？',
+      input: '增长指标、成本结构', output: '目标拆解、规模经济与经营护栏',
+      frameworkIds: ['okr', 'cost-structure'] }
+  ];
+
+  var relationTypes = {
+    flow: { label: '主线流向', desc: '上一层/上一模块的产出是下一模块的输入', hint: '实线箭头' },
+    support: { label: '支撑输入', desc: '侧向提供参数、前提或约束，不走主顺序', hint: '虚线箭头' },
+    feedback: { label: '反馈回流', desc: '经营与增长数据回流，修正假设与设计', hint: '回环虚线' }
+  };
+
+  var relations = [
+    { from: 'context-industry', to: 'context-position', type: 'flow', logic: '看清价值分布与议价力，才能判断自己该站哪个位置' },
+    { from: 'context-industry', to: 'design-customer', type: 'flow', logic: '结构里的机会必须落到具体人群与具体任务上' },
+    { from: 'context-position', to: 'design-model', type: 'support', logic: '战略站位约束收入模式：成本领先与差异化对应不同收钱方式' },
+    { from: 'design-customer', to: 'design-model', type: 'flow', logic: '客户任务与价值主张是画布九格与定价的输入' },
+    { from: 'design-platform', to: 'design-model', type: 'support', logic: '平台/双边市场是模式设计的一种结构选择，会改变收入与成本形态' },
+    { from: 'design-model', to: 'validate-demand', type: 'flow', logic: '画布与定价里假设最多的格子，直接进入实验清单' },
+    { from: 'design-customer', to: 'validate-demand', type: 'support', logic: '访谈还原的任务与阻力，是可证伪假设的来源' },
+    { from: 'validate-demand', to: 'validate-economics', type: 'flow', logic: '需求被验证后再算账，否则算的是虚构的账' },
+    { from: 'design-model', to: 'validate-economics', type: 'support', logic: '收入模式与计费单位提供客单价、频次等算账参数' },
+    { from: 'validate-economics', to: 'scale-growth', type: 'flow', logic: '单位经济成立才加大获客，否则增长只是放大亏损' },
+    { from: 'validate-demand', to: 'scale-growth', type: 'support', logic: 'PMF 与关键行为定义增长阶段要盯的激活与留存口径' },
+    { from: 'design-platform', to: 'scale-growth', type: 'support', logic: '网络效应与供给侧密度是飞轮能转起来的前提' },
+    { from: 'validate-economics', to: 'scale-operation', type: 'support', logic: '成本结构、盈亏平衡与现金跑道是经营护栏' },
+    { from: 'scale-growth', to: 'scale-operation', type: 'flow', logic: '增长指标树拆成季度目标与效率动作' },
+    { from: 'scale-growth', to: 'validate-economics', type: 'feedback', logic: '真实留存/cohort 数据更新 LTV 与 CAC 口径' },
+    { from: 'scale-growth', to: 'design-model', type: 'feedback', logic: '使用与流失数据回流，修正价值主张、分层与定价' },
+    { from: 'scale-operation', to: 'context-position', type: 'feedback', logic: '经营沉淀的规模与数据成为新壁垒，重新审视竞争站位' }
+  ];
+
+  var cognitivePath = [
+    { step: 1, moduleId: 'context-industry', question: '机会在哪、约束是什么？', input: '外部事实、行业公开信息', output: '机会与约束清单', bridge: '机会不能停在宏观层面，必须落到具体人群的具体任务' },
+    { step: 2, moduleId: 'context-position', question: '我该站什么位置？', input: '机会清单 + 自身资源', output: '战略站位与壁垒清单', bridge: '站位约束收钱方式，但不能替代客户理解' },
+    { step: 3, moduleId: 'design-customer', question: '为谁解决什么？', input: '访谈、行为观察、任务还原', output: '细分人群与价值主张', bridge: '价值主张需要一个能交付、能收钱的载体' },
+    { step: 4, moduleId: 'design-model', question: '怎么创造并获取价值？', input: '价值主张 + 竞争站位', output: '商业模式画布、收入模式与定价', bridge: '画布里假设最多的格子，就是下一步要验证的对象' },
+    { step: 5, moduleId: 'design-platform', question: '是否采用平台结构？', input: '供需两侧是否同时存在', output: '平台/生态结构与冷启动假设', bridge: '结构选完，假设仍只是假设，需要被证伪' },
+    { step: 6, moduleId: 'validate-demand', question: '需求真不真？', input: '设计层假设 + 实验阈值', output: '实验结果与坚持/转向决策', bridge: '需求成立之后，才能把假设换算成数字' },
+    { step: 7, moduleId: 'validate-economics', question: '账算不算得过来？', input: '定价、成本、留存假设', output: 'LTV/CAC、回本周期、盈亏平衡', bridge: '单位经济成立，是放大获客的前置条件' },
+    { step: 8, moduleId: 'scale-growth', question: '怎么可持续地放大？', input: '已验证模式 + 单位经济', output: '增长机制、留存曲线与指标树', bridge: '增长数据反过来更新假设，形成闭环' },
+    { step: 9, moduleId: 'scale-operation', question: '怎么跑得久？', input: '增长指标 + 成本结构', output: '目标拆解、规模经济与经营护栏', bridge: '经营沉淀的效率与数据成为新壁垒，回到第 2 步重新审视站位' }
+  ];
+
   window.BIZ_DATA = {
+    layers: layers, modules: modules, relations: relations,
+    relationTypes: relationTypes, cognitivePath: cognitivePath,
     demoMentors: demoMentors,
     stages: [
       { id: 'understand', name: '认知', question: '钱从哪来？行业什么结构？', order: 1 },
