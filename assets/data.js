@@ -610,9 +610,27 @@
     { step: 9, moduleId: 'scale-operation', question: '怎么跑得久？', input: '增长指标 + 成本结构', output: '目标拆解、规模经济与经营护栏', bridge: '经营沉淀的效率与数据成为新壁垒，回到第 2 步重新审视站位' }
   ];
 
+  /* 实操工具：按「层级 → 模块 → 框架模板」归类，工具由框架 template 派生，不重复维护内容 */
+  var toolTypes = {
+    canvas: { label: '结构化画布', glyph: '▦', hint: '一次画全多个要素，建立全局图', order: 1 },
+    unit: { label: '计算器', glyph: '∑', hint: '输入数字直接得到结论与经验线', order: 2 },
+    generic: { label: '工作表', glyph: '✎', hint: '按提示逐项写下假设，可保存为成果', order: 3 }
+  };
+  var toolStages = [
+    { layerId: 'context', focus: '扫描与判断类工具',
+      usage: '把外部事实整理成机会与约束清单，先看清结构再谈取舍', gate: '产出：机会清单、战略站位与壁垒清单' },
+    { layerId: 'design', focus: '结构化设计类工具',
+      usage: '把机会翻译成人群、价值主张与收钱方式，产出的都是「待验证假设」', gate: '产出：画布、收入模式与定价假设' },
+    { layerId: 'validate', focus: '实验与算账类工具',
+      usage: '给假设设阈值、给模式算单位经济，不过关就回到设计层改', gate: '产出：实验结论、LTV/CAC 与盈亏平衡' },
+    { layerId: 'scale', focus: '度量与经营类工具',
+      usage: '把已验证的模式拆成指标、目标与经营护栏，并用真实数据回流修正上游', gate: '产出：指标树、目标拆解与成本护栏' }
+  ];
+
   window.BIZ_DATA = {
     layers: layers, modules: modules, relations: relations,
     relationTypes: relationTypes, cognitivePath: cognitivePath,
+    toolTypes: toolTypes, toolStages: toolStages,
     demoMentors: demoMentors,
     stages: [
       { id: 'understand', name: '认知', question: '钱从哪来？行业什么结构？', order: 1 },

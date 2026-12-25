@@ -327,8 +327,9 @@
       ? `<div class="notice">该框架配有可保存的填写模板，填完会自动存到「我的 → 实操成果」。</div>
          <div class="stack" style="margin-top:14px">${tpl.fields.map(function (fld, i) {
            return `<div class="field"><label>${esc(fld[0])}</label><span class="hint">${esc(fld[1])}</span>
-             <textarea data-generic-field="${esc(id)}" data-index="${i}" placeholder="写下你的答案…">${esc((steps['g' + i]) || '')}</textarea></div>`;
-         }).join('')}</div><button class="btn btn-primary btn-sm" data-action="save-generic" data-id="${esc(id)}">保存模板</button>`
+             <textarea data-generic-field="${esc(id)}" data-index="${i}" placeholder="写下你的答案…">${esc(((steps.data || {})['g' + i]) || '')}</textarea></div>`;
+         }).join('')}</div><div class="btn-row"><button class="btn btn-primary btn-sm" data-action="save-generic" data-id="${esc(id)}">保存模板</button>
+         <a class="btn btn-sm" href="#/tools/t/${esc(id)}">在工具工作台打开 →</a></div>`
       : `<div class="notice">该框架配套专门的实操工具，填写结果会自动保存。</div>
          <a class="btn btn-primary" href="#/tools/${tpl.type === 'unit' ? 'unit' : 'canvas'}">打开${tpl.type === 'unit' ? '单位经济计算器' : '商业模式画布'} →</a>`;
     var mod = moduleOf(f.id), lay = mod ? layer(mod.layerId) : null;
@@ -573,22 +574,207 @@
     };
   }
 
-  /* ---------------- 实操工具 ---------------- */
-  function toolsView(which) {
+  /* ---------------- 实操工具：按「层级 → 模块 → 框架模板」归类 ---------------- */
+  function toolType(f) { return (f && f.template && f.template.type) || 'generic'; }
+  function toolName(f) {
+    var t = toolType(f);
+    return t === 'canvas' ? '商业模式画布' : t === 'unit' ? '单位经济计算器' : f.name + ' · 工作表';
+  }
+  function toolArtifactKey(f) {
+    var t = toolType(f);
+    return t === 'canvas' ? 'canvas' : t === 'unit' ? 'unit' : 'steps:' + f.id;
+  }
+  function toolHref(f) {
+    var t = toolType(f);
+    return t === 'canvas' ? '#/tools/canvas' : t === 'unit' ? '#/tools/unit' : '#/tools/t/' + f.id;
+  }
+  function toolOf(fid) {
+    var f = fw(fid), m = moduleOf(fid);
+    if (!f || !f.template || !m) return null;
+    var l = layer(m.layerId);
+    return { id: f.id, name: toolName(f), type: toolType(f), href: toolHref(f), key: toolArtifactKey(f),
+      framework: f, moduleId: m.id, layerId: m.layerId, layerOrder: l.order,
+      fields: f.template.fields || [], input: m.input, output: m.output,
+      done: !!S.getArtifact(toolArtifactKey(f)) };
+  }
+  function allTools() {
+    return D.modules.reduce(function (acc, m) {
+      return acc.concat(m.frameworkIds.map(toolOf).filter(Boolean));
+    }, []);
+  }
+  function toolsInModule(mid, typ) {
+    var m = moduleById(mid);
+    var list = m ? m.frameworkIds.map(toolOf).filter(Boolean) : [];
+    return typ ? list.filter(function (t) { return t.type === typ; }) : list;
+  }
+  function tmHref(view, lay, typ) {
+    var p = [];
+    if (view && view !== 'map') p.push('view=' + view);
+    if (lay) p.push('layer=' + lay);
+    if (typ) p.push('type=' + typ);
+    return '#/tools' + (p.length ? '?' + p.join('&') : '');
+  }
+  function toolLegend() {
+    return `<div class="tm-legend">${['canvas', 'unit', 'generic'].map(function (t) {
+      var x = D.toolTypes[t];
+      return `<div class="tm-legend-item"><span class="tm-glyph type-${t}">${x.glyph}</span>
+        <div><b>${esc(x.label)}</b><span class="muted small">${esc(x.hint)}</span></div></div>`;
+    }).join('')}</div>`;
+  }
+  function toolCard(t) {
+    var x = D.toolTypes[t.type], f = t.framework;
+    return `<a class="tm-tool ${t.done ? 'done' : ''}" href="${esc(t.href)}">
+      <div class="spread"><span class="tm-glyph type-${t.type}">${x.glyph}</span><span class="tm-type type-${t.type}">${esc(x.label)}</span></div>
+      <b>${esc(t.name)}</b><p class="muted small">${esc(f.oneLine)}</p>
+      <div class="tm-tool-foot"><span class="tm-state">${t.done ? '✓ 已有成果' : '尚未开始'}</span><span>约 ${f.minutes} min</span></div></a>`;
+  }
+  function toolsView(which, q) {
     if (which === 'canvas') return canvasView();
     if (which === 'unit') return unitView();
-    return `<div class="section-head" style="margin-top:26px"><div><h1>实操工具</h1><p>把框架变成一份可以保存、可以导出的成果</p></div></div>
-      <div class="grid grid-2">${[['canvas', '商业模式画布', '9 个格子填一遍，自动保存到本地成果，可导出 Markdown'],
-        ['unit', '单位经济计算器', '算 LTV、LTV/CAC、回本周期与盈亏平衡销量']].map(function (t) {
-        var a = S.getArtifact(t[0]);
-        return `<a class="card card-hover card-outlined" href="#/tools/${t[0]}"><h3>${t[1]}</h3><p class="muted small">${t[2]}</p>
-          <span class="chip ${a ? '' : 'tag-2'}">${a ? '已有保存的成果' : '尚未开始'}</span></a>`;
-      }).join('')}</div>`;
+    q = q || new URLSearchParams();
+    var view = q.get('view') || 'map';
+    if (['map', 'list', 'flow'].indexOf(view) < 0) view = 'map';
+    var lay = q.get('layer') || '', typ = q.get('type') || '';
+    if (lay && !layer(lay)) lay = '';
+    if (typ && !D.toolTypes[typ]) typ = '';
+    var tabs = [{ value: 'map', label: '体系地图' }, { value: 'flow', label: '使用顺序' }, { value: 'list', label: '工具清单' }];
+    var body = view === 'map' ? toolsMapView(lay, typ)
+             : view === 'flow' ? toolsFlowView(lay, typ) : toolsListView(lay, typ);
+    var shown = allTools().filter(function (t) { return (!lay || t.layerId === lay) && (!typ || t.type === typ); }).length;
+    return `<div class="section-head" style="margin-top:26px"><div><h1>实操工具</h1>
+      <p>${D.layers.length} 层 · ${D.modules.length} 环节 · ${allTools().length} 个工具：走到哪一步，就用哪一步的工具</p></div>
+      <a class="btn btn-sm" href="#/frameworks">查看体系骨架</a></div>
+      <div class="stack" style="margin-bottom:20px">
+        ${chips(tabs, view, function (v) { return tmHref(v, lay, typ); })}
+        ${chips([{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
+          return { value: l.id, label: 'L' + l.order + ' ' + l.short };
+        })), lay, function (v) { return tmHref(view, v, typ); })}
+        ${chips([{ value: '', label: '全部类型' }].concat(['canvas', 'unit', 'generic'].map(function (t) {
+          return { value: t, label: D.toolTypes[t].label };
+        })), typ, function (v) { return tmHref(view, lay, v); })}
+      </div>
+      ${toolLegend()}
+      <div class="notice" style="margin-bottom:18px">按商业知识体系选工具：每一层回答一类问题，每个模块是一个具体环节，环节里的工具把输入变成可保存、可导出的成果。当前筛选显示 ${shown} 个工具。</div>
+      ${body}`;
+  }
+  /* 体系地图：四层泳道 → 九模块 → 各自的工具 */
+  function toolsMapView(lay, typ) {
+    var stage = function (id) { return D.toolStages.filter(function (s) { return s.layerId === id; })[0] || {}; };
+    var layers = D.layers.filter(function (l) {
+      return (!lay || l.id === lay) && modulesInLayer(l.id).some(function (m) { return toolsInModule(m.id, typ).length; });
+    });
+    return `<div class="tm-map">${layers.length ? layers.map(function (l) {
+      var mods = modulesInLayer(l.id).filter(function (m) { return toolsInModule(m.id, typ).length; });
+      var ts = stage(l.id);
+      return `<section class="tm-layer" style="--lc:var(--layer-${l.order})">
+        <div class="tm-layer-head">
+          <div class="spread"><span class="tm-layer-no">L${l.order} · ${esc(l.short)}</span>
+            <a class="chip" href="${esc(fwHref('structure', l.id))}">看该层骨架 ↗</a></div>
+          <h2>${esc(l.name)}</h2><p class="muted">${esc(l.question)}</p>
+          <div class="tm-stage"><b>${esc(ts.focus)}</b> · ${esc(ts.usage)}</div>
+          <div class="tm-gate">${esc(ts.gate)}</div>
+        </div>
+        <div class="tm-modules">${mods.map(function (m) {
+          var list = toolsInModule(m.id, typ);
+          return `<div class="tm-module">
+            <div class="spread"><a href="#/frameworks/module/${esc(m.id)}"><b>${esc(m.name)} ↗</b></a>
+              <span class="chip tag-2">${list.length} 个工具</span></div>
+            <div class="muted small">${esc(m.question)}</div>
+            <div class="tm-io"><span><i>输入</i>${esc(m.input)}</span><span class="tm-arrow">→</span><span><i>产出</i>${esc(m.output)}</span></div>
+            <div class="tm-tools">${list.map(toolCard).join('')}</div></div>`;
+        }).join('')}</div></section>`;
+    }).join('') : empty('当前筛选没有匹配的工具。', '#/tools', '查看全部工具')}</div>`;
+  }
+  /* 使用顺序：沿认知路径 9 步列出「这一步该用哪个工具」 */
+  function toolsFlowView(lay, typ) {
+    var steps = D.cognitivePath.filter(function (p) {
+      var m = moduleById(p.moduleId);
+      return (!lay || m.layerId === lay) && toolsInModule(m.id, typ).length;
+    });
+    return `<div class="notice">沿认知路径走 ${D.cognitivePath.length} 步：每一步先看清输入与要回答的问题，再用本环节的工具把输入变成产出，产出即下一步的输入。</div>
+      ${steps.length ? `<div class="cp-chain" style="margin-top:18px">${steps.map(function (p) {
+        var m = moduleById(p.moduleId), l = layer(m.layerId);
+        var list = toolsInModule(m.id, typ);
+        return `<div class="cp-step" style="--lc:var(--layer-${l.order})">
+          <div class="cp-no">${String(p.step).padStart(2, '0')}<small>L${l.order}</small></div>
+          <div class="cp-body"><div class="spread"><b>${esc(p.question)}</b>
+            <a class="chip" href="#/frameworks/module/${esc(m.id)}">${esc(m.name)} ↗</a></div>
+            <div class="cp-io"><span><i>输入</i>${esc(p.input)}</span><span class="cp-arrow">→</span><span><i>产出</i>${esc(p.output)}</span></div>
+            <div class="tm-flow-tools">${list.map(function (t) {
+              return `<a class="tm-mini" href="${esc(t.href)}"><span class="tm-glyph type-${t.type}">${D.toolTypes[t.type].glyph}</span>
+                <b>${esc(t.name)}</b><span class="tm-state">${t.done ? '✓ 已有成果' : '尚未开始'}</span></a>`;
+            }).join('')}</div>
+            <div class="cp-bridge">↳ 衔接下一步：${esc(p.bridge)}</div></div></div>`;
+      }).join('')}</div>` : empty('当前筛选没有匹配的工具。', '#/tools', '查看全部工具')}`;
+  }
+  /* 工具清单：按认知顺序的扁平表格，便于按类型/层级检索 */
+  function toolsListView(lay, typ) {
+    var list = allTools().filter(function (t) { return (!lay || t.layerId === lay) && (!typ || t.type === typ); });
+    if (!list.length) return empty('当前筛选没有匹配的工具。', '#/tools', '查看全部工具');
+    return `<div class="card"><div class="table-wrap"><table class="table"><thead><tr>
+      <th style="width:6%">顺序</th><th style="width:10%">层级</th><th style="width:16%">环节</th>
+      <th style="width:20%">工具</th><th style="width:11%">类型</th><th>解决什么</th><th style="width:12%">状态</th></tr></thead>
+      <tbody>${list.map(function (t, i) {
+        var l = layer(t.layerId), m = moduleById(t.moduleId);
+        return `<tr><td class="mono">${String(i + 1).padStart(2, '0')}</td>
+          <td><span class="tm-layer-tag" style="--lc:var(--layer-${l.order})">L${l.order} ${esc(l.short)}</span></td>
+          <td><a href="#/frameworks/module/${esc(m.id)}">${esc(m.name)}</a></td>
+          <td><a href="${esc(t.href)}"><b>${esc(t.name)} →</b></a></td>
+          <td><span class="tm-type type-${t.type}">${esc(D.toolTypes[t.type].label)}</span></td>
+          <td class="muted small">${esc(t.framework.oneLine)}</td>
+          <td><span class="tm-state">${t.done ? '✓ 已有成果' : '尚未开始'}</span></td></tr>`;
+      }).join('')}</tbody></table></div></div>`;
+  }
+  /* 工作表详情：把某个框架模板放回它所在的环节来用 */
+  function toolView(fid) {
+    var t = toolOf(fid);
+    if (!t || t.type !== 'generic') return notFound();
+    var f = t.framework, m = moduleById(t.moduleId), l = layer(t.layerId);
+    var saved = (S.getArtifact(t.key) || {}).data || {};
+    var step = D.cognitivePath.filter(function (p) { return p.moduleId === m.id; })[0];
+    var others = toolsInModule(m.id).filter(function (x) { return x.id !== f.id; });
+    var next = D.cognitivePath.filter(function (p) { return p.step === (step ? step.step + 1 : 99); })[0];
+    var nextTools = next ? toolsInModule(next.moduleId) : [];
+    return `<div style="margin-top:22px"><a class="muted small" href="#/tools">← 返回工具地图</a>
+      · <a class="muted small" href="${esc(tmHref('map', l.id, ''))}">L${l.order} ${esc(l.name)}</a>
+      · <a class="muted small" href="#/frameworks/module/${esc(m.id)}">${esc(m.name)}</a></div>
+      <div class="section-head" style="margin-top:14px"><div><h1>${esc(t.name)}</h1><p>${esc(f.oneLine)}</p></div>
+        <a class="btn btn-sm" href="#/frameworks/${esc(f.id)}">查看配套框架</a></div>
+      <div class="chip-row" style="margin-bottom:18px"><span class="chip">L${l.order} ${esc(l.short)} · ${esc(m.name)}</span>
+        <span class="chip tag-2">${esc(D.toolTypes[t.type].label)}</span>
+        <span class="chip tag-2">第 ${step ? step.step : '—'} 步 · 约 ${f.minutes} min</span></div>
+      <div class="layout"><div class="stack">
+        <div class="card"><div class="panel-title">这个环节为什么用它</div>
+          <p><b>要回答：</b>${esc(m.question)}</p>
+          <div class="cp-io"><span><i>输入</i>${esc(m.input)}</span><span class="cp-arrow">→</span><span><i>产出</i>${esc(m.output)}</span></div>
+          <p style="margin-top:14px"><b>适合：</b>${esc(f.whenToUse)}</p><p style="margin:0"><b>不适合：</b>${esc(f.whenNot)}</p></div>
+        <div class="card"><div class="panel-title">填写工作表（${t.fields.length} 项，自动保存为实操成果）</div>
+          <div class="stack">${t.fields.map(function (fld, i) {
+            return `<div class="field"><label>${esc(fld[0])}</label><span class="hint">${esc(fld[1])}</span>
+              <textarea data-generic-field="${esc(f.id)}" data-index="${i}" placeholder="写下你的答案…">${esc(saved['g' + i] || '')}</textarea></div>`;
+          }).join('')}</div>
+          <div class="btn-row" style="margin-top:14px"><button class="btn btn-primary btn-sm" data-action="save-generic" data-id="${esc(f.id)}">保存成果</button>
+            <button class="btn btn-sm" data-action="export-generic" data-id="${esc(f.id)}">导出 Markdown</button></div></div>
+        <div class="card"><div class="panel-title">使用步骤</div><ol>${f.steps.map(function (s) { return `<li style="margin-bottom:6px">${esc(s)}</li>`; }).join('')}</ol></div>
+        <div class="card"><div class="panel-title">常见误区</div><ul style="margin:0">${f.misconceptions.map(function (x) { return `<li style="margin-bottom:6px">${esc(x)}</li>`; }).join('')}</ul></div>
+      </div><aside class="stack">
+        <div class="aside-card"><div class="panel-title">所在环节</div>
+          <p class="small"><b>L${l.order} ${esc(l.name)}</b> / ${esc(m.name)}</p>
+          <p class="muted small">${esc(l.question)}</p>
+          <a class="btn btn-sm" href="${esc(tmHref('map', l.id, ''))}">看这一层的工具</a></div>
+        <div class="aside-card"><div class="panel-title">同环节的其他工具</div>
+          <div class="stack">${others.map(function (x) { return `<a class="muted small" href="${esc(x.href)}">${esc(x.name)} →</a>`; }).join('') || '<span class="muted small">暂无</span>'}</div></div>
+        ${nextTools.length ? `<div class="aside-card"><div class="panel-title">下一步：${esc(step ? '第 ' + (step.step + 1) + ' 步' : '')}</div>
+          <p class="muted small">${esc(next ? next.bridge : '')}</p>
+          <div class="stack">${nextTools.slice(0, 3).map(function (x) { return `<a class="muted small" href="${esc(x.href)}">${esc(x.name)} →</a>`; }).join('')}</div></div>` : ''}
+        <div class="notice">成果保存在本浏览器的「我的 → 实操成果」，可导出 Markdown 备份；学习用途，不构成商业或财务建议。</div>
+      </aside></div>`;
   }
   var CANVAS_FIELDS = ['客户细分', '价值主张', '渠道通路', '客户关系', '关键活动', '关键资源', '重要伙伴', '成本结构', '收入来源'];
   function canvasView() {
     var a = (S.getArtifact('canvas') || {}).data || {};
-    return `<div style="margin-top:22px"><a class="muted small" href="#/tools">← 返回工具列表</a></div>
+    return `<div style="margin-top:22px"><a class="muted small" href="#/tools">← 返回工具地图</a>
+      · <span class="muted small">L2 做设计 / 商业模式与收入</span></div>
       <div class="section-head" style="margin-top:14px"><div><h1>商业模式画布</h1><p>用 9 个格子说清一门生意（对应框架：商业模式画布）</p></div>
         <div class="btn-row"><button class="btn btn-primary btn-sm" data-action="save-canvas">保存成果</button>
         <button class="btn btn-sm" data-action="export-canvas">导出 Markdown</button></div></div>
@@ -632,7 +818,8 @@
     var v = calcState || saved || { price: 99, gm: 85, cac: 300, churn: 10, freq: 1, fixed: 60000 };
     var fields = [['c-price', '每周期客单价（元）', v.price], ['c-gm', '毛利率（%）', v.gm], ['c-cac', 'CAC 获客成本（元）', v.cac],
                   ['c-churn', '每周期流失率（%）', v.churn], ['c-freq', '每周期购买次数', v.freq], ['c-fixed', '每周期固定成本（元）', v.fixed]];
-    return `<div style="margin-top:22px"><a class="muted small" href="#/tools">← 返回工具列表</a></div>
+    return `<div style="margin-top:22px"><a class="muted small" href="#/tools">← 返回工具地图</a>
+      · <span class="muted small">L3 做验证 / 单位经济与财务</span></div>
       <div class="section-head" style="margin-top:14px"><div><h1>单位经济计算器</h1><p>对应框架：单位经济模型 / 损益与盈亏平衡</p></div>
         <button class="btn btn-primary btn-sm" data-action="save-calc">保存这次测算</button></div>
       <div class="card"><div class="form-grid">${fields.map(function (f) {
@@ -663,7 +850,7 @@
         var a = S.state.artifacts[k], f = k.indexOf('steps:') === 0 ? fw(k.slice(6)) : null;
         var name = k === 'canvas' ? '商业模式画布' : k === 'unit' ? '单位经济测算' : f ? f.name + ' · 模板' : k;
         return `<div class="list-item"><div class="li-main"><b>${esc(name)}</b><div class="li-sub">更新于 ${esc(date(a.updatedAt))}</div></div>
-          <a class="btn btn-sm" href="#/tools/${k === 'canvas' ? 'canvas' : k === 'unit' ? 'unit' : ''}">${k === 'canvas' || k === 'unit' ? '打开工具' : '查看框架'}</a></div>`;
+          <a class="btn btn-sm" href="${k === 'canvas' ? '#/tools/canvas' : k === 'unit' ? '#/tools/unit' : '#/tools/t/' + esc(k.slice(6))}">打开工具</a></div>`;
       }).join('')}</div>` : empty('还没有实操成果。', '#/tools', '去实操工具');
     } else if (tab === 'notes') {
       body = S.state.notes.length ? `<div class="stack">${S.state.notes.map(function (n) {
@@ -898,7 +1085,10 @@
       case 'paths': html = parts[1] ? pathView(parts[1]) : pathsView(); break;
       case 'contents': html = parts[1] ? contentView(parts[1]) : contentsView(q); break;
       case 'upload': html = uploadView(q); nav = 'contents'; break;
-      case 'tools': html = toolsView(parts[1]); break;
+      case 'tools':
+        if (parts[1] === 't' && parts[2]) html = toolView(parts[2]);
+        else html = toolsView(parts[1], q);
+        break;
       case 'mentors':
         if (!parts[1]) html = mentorsView();
         else if (parts[1] === 'new') html = mentorFormView('new');
@@ -1028,6 +1218,15 @@
       var id = el.dataset.id, data = {};
       $$('[data-generic-field="' + id + '"]').forEach(function (t) { data['g' + t.dataset.index] = t.value; });
       S.setArtifact('steps:' + id, { data: data }); toast('模板已保存到「我的 → 实操成果」');
+    },
+    'export-generic': function (el) {
+      var id = el.dataset.id, t = toolOf(id), data = {};
+      if (!t) return;
+      $$('[data-generic-field="' + id + '"]').forEach(function (x) { data['g' + x.dataset.index] = x.value; });
+      S.setArtifact('steps:' + id, { data: data });
+      var md = '# ' + t.name + '\n\n> L' + t.layerOrder + ' · ' + moduleById(t.moduleId).name + '\n\n' +
+        t.fields.map(function (f, i) { return '## ' + (i + 1) + '. ' + f[0] + '\n\n' + (data['g' + i] || '（未填写）') + '\n'; }).join('\n');
+      download(t.name.replace(/[\\/:*?"<>|·]/g, '_') + '.md', md, 'text/markdown');
     },
     'save-canvas': function () {
       var data = {};
