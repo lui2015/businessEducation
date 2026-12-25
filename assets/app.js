@@ -614,13 +614,6 @@
     if (typ) p.push('type=' + typ);
     return '#/tools' + (p.length ? '?' + p.join('&') : '');
   }
-  function toolLegend() {
-    return `<div class="tm-legend">${['canvas', 'unit', 'generic'].map(function (t) {
-      var x = D.toolTypes[t];
-      return `<div class="tm-legend-item"><span class="tm-glyph type-${t}">${x.glyph}</span>
-        <div><b>${esc(x.label)}</b><span class="muted small">${esc(x.hint)}</span></div></div>`;
-    }).join('')}</div>`;
-  }
   function toolCard(t) {
     var x = D.toolTypes[t.type], f = t.framework;
     return `<a class="tm-tool ${t.done ? 'done' : ''}" href="${esc(t.href)}">
@@ -641,20 +634,28 @@
     var body = view === 'map' ? toolsMapView(lay, typ)
              : view === 'flow' ? toolsFlowView(lay, typ) : toolsListView(lay, typ);
     var shown = allTools().filter(function (t) { return (!lay || t.layerId === lay) && (!typ || t.type === typ); }).length;
+    var selectHtml = function (id, label, opts, active) {
+      return `<label class="tm-select"><span>${esc(label)}</span><select id="${id}" data-tm-filter>
+        ${opts.map(function (o) { return `<option value="${esc(o.value)}" ${o.value === active ? 'selected' : ''}>${esc(o.label)}</option>`; }).join('')}</select></label>`;
+    };
+    var layerOpts = [{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
+      return { value: l.id, label: 'L' + l.order + ' ' + l.short };
+    }));
+    var typeOpts = [{ value: '', label: '全部类型' }].concat(['canvas', 'unit', 'generic'].map(function (t) {
+      return { value: t, label: D.toolTypes[t].glyph + ' ' + D.toolTypes[t].label };
+    }));
     return `<div class="section-head" style="margin-top:26px"><div><h1>实操工具</h1>
       <p>${D.layers.length} 层 · ${D.modules.length} 环节 · ${allTools().length} 个工具：走到哪一步，就用哪一步的工具</p></div>
       <a class="btn btn-sm" href="#/frameworks">查看体系骨架</a></div>
-      <div class="stack" style="margin-bottom:20px">
+      <div class="tm-filter-bar">
         ${chips(tabs, view, function (v) { return tmHref(v, lay, typ); })}
-        ${chips([{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
-          return { value: l.id, label: 'L' + l.order + ' ' + l.short };
-        })), lay, function (v) { return tmHref(view, v, typ); })}
-        ${chips([{ value: '', label: '全部类型' }].concat(['canvas', 'unit', 'generic'].map(function (t) {
-          return { value: t, label: D.toolTypes[t].label };
-        })), typ, function (v) { return tmHref(view, lay, v); })}
+        <div class="tm-filter-right">
+          ${selectHtml('tm-layer', '层级', layerOpts, lay)}
+          ${selectHtml('tm-type', '类型', typeOpts, typ)}
+          <span class="badge-num nowrap">${shown} / ${allTools().length} 个工具</span>
+        </div>
       </div>
-      ${toolLegend()}
-      <div class="notice" style="margin-bottom:18px">按商业知识体系选工具：每一层回答一类问题，每个模块是一个具体环节，环节里的工具把输入变成可保存、可导出的成果。当前筛选显示 ${shown} 个工具。</div>
+      <div class="notice" style="margin-bottom:18px">按商业知识体系选工具：每一层回答一类问题，每个模块是一个具体环节，环节里的工具把输入变成可保存、可导出的成果。类型：<b>▦ 结构化画布</b>一次画全要素 · <b>∑ 计算器</b>输入数字得结论 · <b>✎ 工作表</b>逐项写下假设。</div>
       ${body}`;
   }
   /* 体系地图：四层泳道 → 九模块 → 各自的工具 */
@@ -1451,6 +1452,12 @@
     if (el.id === 'mt-avatar' && el.files && el.files[0]) handleMentorAvatar(el.files[0]);
     if (el.id === 'mt-doc' && el.files && el.files[0]) handleMentorDoc(el.files[0]);
     if (el.id === 'fw-filter') location.hash = '#/contents' + (el.value ? '?framework=' + el.value : '');
+    if (el.id === 'tm-layer' || el.id === 'tm-type') {
+      var tq = parseHash().query;
+      location.hash = tmHref(tq.get('view') || 'map',
+        el.id === 'tm-layer' ? el.value : (tq.get('layer') || ''),
+        el.id === 'tm-type' ? el.value : (tq.get('type') || ''));
+    }
     if (el.hasAttribute && el.hasAttribute('data-action') && el.dataset.action === 'toggle-motion') S.setMotion(el.checked);
   });
   document.addEventListener('input', function (e) {

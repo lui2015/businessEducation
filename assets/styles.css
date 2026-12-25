@@ -426,10 +426,11 @@ html[data-theme="cyber"] .toc a:hover { color: var(--accent); }
 .calc-out .out-cell small { color: var(--ink-2); }
 
 /* 实操工具：体系地图（层级 → 环节 → 工具） */
-.tm-legend { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }
-.tm-legend-item { display: flex; gap: 9px; align-items: center; font-size: 12px; }
-.tm-legend-item > div { display: grid; }
-.tm-legend-item b { font-size: 12px; }
+.tm-filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.tm-filter-right { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.tm-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.tm-select span { font-weight: 700; white-space: nowrap; }
+.tm-select select { width: auto; min-width: 116px; padding: 6px 10px; font-size: 12px; border-radius: 999px; }
 .tm-glyph { display: grid; place-content: center; width: 26px; height: 26px; flex: none;
   border-radius: var(--radius-sm); font-size: 14px; font-weight: 800; border: 1px solid currentColor; background: var(--panel); }
 .tm-glyph.type-canvas { color: var(--layer-2); }
@@ -546,7 +547,7 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   .bp-chain-node { flex: 1 1 100%; }
   .bp-modules { grid-template-columns: 1fr; }
   .tm-modules { grid-template-columns: 1fr; }
-  .tm-legend { gap: 10px; }
+  .tm-filter-bar { gap: 10px; }
   .topsearch { flex: 1; }
   .topsearch input { width: 100%; }
   .top-account { display: none; }
