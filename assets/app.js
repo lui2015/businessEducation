@@ -655,7 +655,6 @@
           <span class="badge-num nowrap">${shown} / ${allTools().length} 个工具</span>
         </div>
       </div>
-      <div class="notice" style="margin-bottom:18px">按商业知识体系选工具：每一层回答一类问题，每个模块是一个具体环节，环节里的工具把输入变成可保存、可导出的成果。类型：<b>▦ 结构化画布</b>一次画全要素 · <b>∑ 计算器</b>输入数字得结论 · <b>✎ 工作表</b>逐项写下假设。</div>
       ${body}`;
   }
   /* 体系地图：四层泳道 → 九模块 → 各自的工具 */
