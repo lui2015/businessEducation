@@ -74,8 +74,13 @@
     now: now,
     audit: audit,
 
-    /* ---- 档案（本地演示账号，非真实鉴权） ---- */
-    isLoggedIn: function () { return !!state.profile; },
+    /* ---- 档案：云端管理员会话优先，无后端时降级为本地档案 ---- */
+    isLoggedIn: function () {
+      var C = window.Cloud;
+      if (C && C.state.available) return C.isAdmin();
+      return !!state.profile;
+    },
+    isAdmin: function () { return !!(window.Cloud && window.Cloud.isAdmin()); },
     login: function (name) {
       state.profile = { name: String(name || '学习者').slice(0, 24), id: 'local' };
       save(); audit('登录', state.profile.name);
@@ -83,7 +88,8 @@
     logout: function () { state.profile = null; save(); audit('退出登录'); },
     requireLogin: function (msg) {
       if (this.isLoggedIn()) return true;
-      window.App.toast(msg || '请先在「设置」中创建本地学习档案');
+      window.App.toast(msg || (window.Cloud && window.Cloud.state.available
+        ? '请先以管理员账号登录' : '请先在「设置」中创建本地学习档案'));
       window.location.hash = '#/settings';
       return false;
     },

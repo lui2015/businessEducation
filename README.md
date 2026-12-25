@@ -4,7 +4,7 @@
 
 **在线访问**：https://www.luliming.xyz/businessEducation
 
-零依赖、零构建的纯前端静态站点（原生 HTML/CSS/JavaScript），可直接托管在任意静态服务器上。完整需求见 [商业模式学习网站需求文档.md](./商业模式学习网站需求文档.md)。
+前端是零依赖、零构建的静态 SPA（原生 HTML/CSS/JavaScript），可直接托管在任意静态服务器上；管理员登录与文件上传另配一个 Node 零依赖后端，把原件写入腾讯云 COS。完整需求见 [商业模式学习网站需求文档.md](./商业模式学习网站需求文档.md)。
 
 ## 功能
 
@@ -16,7 +16,8 @@
 | 跟谁学 | 上传大咖头像、名字与 HTML 文档；同一位大咖可有多份文档，支持添加/编辑/删除，带 2 个只读内置示例 |
 | 学习路径 | 2 条路径、节点进度、商业模式画布（保存/导出 Markdown）、单位经济计算器、通用模板成果 |
 | 双主题 | 漫画清新风（默认）与赛博朋克，共用设计令牌，支持主题切换、动效偏好与 `prefers-reduced-motion` |
-| 其他 | 全站搜索（别名映射）、本地档案、我的学习空间、数据导出/清空、后台审核队列与统计 |
+| 管理员与云端 | 真实管理员账号登录（服务端 HMAC 签名会话 + HttpOnly Secure Cookie）、登录限流；HTML/图片等原件上传到 COS `lyman-1258661753`，后台可查看与删除云端文件 |
+| 其他 | 全站搜索（别名映射）、我的学习空间、数据导出/清空、后台审核队列与统计 |
 
 ## 本地运行
 
@@ -30,7 +31,7 @@ python3 -m http.server 8931
 
 > 请通过 HTTP 访问，不要直接双击 `index.html`：`file://` 下部分浏览器会限制 `localStorage` 与 iframe `srcdoc`。
 
-首次使用建议：顶栏「登录 / 设置」创建一个本地学习档案（昵称），之后即可上传内容、保存进度与实操成果。
+只启动静态服务器时，前端探测不到 `/api/healthz`，自动降级为**离线原型模式**：设置页创建本地昵称档案，功能与旧版一致。要启用管理员登录与 COS 上传，需要按下方「部署」启动 `server/server.js`。
 
 ## 项目结构
 
@@ -40,7 +41,10 @@ assets/styles.css          双主题设计令牌、组件与响应式样式
 assets/data.js             体系骨架（layers / modules / relations / cognitivePath）+ 框架 / 案例 / 文章 / 路径 / 内置示例
 assets/store.js            localStorage 持久化：内容、导师、版本、进度、成果、笔记、审计日志
 assets/sanitize.js         上传解析、HTML 白名单净化、iframe 沙箱文档、zip 读取与资源内嵌、头像校验
+assets/api.js              云端 API 客户端：会话探测、登录/登出、base64 上传、COS 记录列表与删除
 assets/app.js              hash 路由、全部视图与交互
+server/server.js           管理员登录 + COS 上传后端（Node 内置模块，零依赖）
+server/.env.example        后端部署配置示例
 商业模式学习网站需求文档.md   PRD / 需求规格说明
 ```
 
@@ -67,7 +71,9 @@ assets/app.js              hash 路由、全部视图与交互
 - zip 防护：条目数与解压体积上限、路径规范化（忽略 `../`、盘符）、符号链接跳过、`deflate-raw` 解压（需较新 Chrome/Safari）。
 - 头像仅接受 PNG/JPEG/GIF/WebP（≤ 2 MB），并校验文件头。
 
-**数据**：全部状态存于浏览器 `localStorage`（键 `bizschool.v1`），包含主题、内容、版本、路径进度、实操成果、笔记与审计日志；设置页可导出 JSON 备份或清空数据。不同主题只影响表现层，不改变信息架构与数据。
+**数据**：净化后的正文、元数据、版本、路径进度、实操成果、笔记与审计日志存于浏览器 `localStorage`（键 `bizschool.v1`）；**上传原件（HTML / Markdown / 图片）写入 COS**，本地只保留 COS 记录 `cos` 与用于沙箱渲染的净化正文。设置页可导出 JSON 备份或清空数据。不同主题只影响表现层，不改变信息架构与数据。
+
+**管理员会话**：`POST /api/login` 校验账号密码后签发 HMAC-SHA256 签名令牌，写入 `HttpOnly; Secure; SameSite=Lax; Path=/businessEducation` Cookie（8 小时有效），登录失败按 IP 限流（5 分钟 8 次）。`/api/upload`、`/api/uploads`、`/api/uploads/:id` 在服务端强制校验会话，并校验 Origin 同源，前端登录态不能绕过。
 
 ## 部署
 
@@ -83,28 +89,67 @@ location /businessEducation/ {
 }
 ```
 
-站点使用 hash 路由（`#/frameworks`、`#/mentors` 等），无需 SPA fallback 或后端服务，也不需要额外开放端口。
+站点使用 hash 路由（`#/frameworks`、`#/mentors` 等），不需要 SPA fallback。
+
+### 管理端 API 与 COS 上传
+
+`server/server.js` 监听 `127.0.0.1:3312`，仅通过 nginx 反代暴露，无需开放公网端口。部署配置参考 `server/.env.example`，真实 `.env`（权限 600）放在 `/opt/businessEducation-api/`：
+
+```ini
+PORT=3312
+ADMIN_USER=luli
+ADMIN_PASSWORD=<管理员密码>
+SESSION_SECRET=<openssl rand -hex 32>
+SESSION_TTL_SECONDS=28800
+DATA_DIR=/opt/businessEducation-api/data
+COS_ENV_FILE=/opt/experience/backend/.env
+COS_PYTHON=/opt/experience/backend/.venv/bin/python
+COS_UPLOAD_HELPER=/root/HealthManagement/scripts/cos_upload.py
+COS_BUCKET=lyman-1258661753
+COS_REGION=ap-guangzhou
+COS_PREFIX=businessEducation/uploads
+```
+
+`COS_UPLOAD_HELPER` 是服务器上已有的通用 COS 脚本（读 stdin 上传、public-read、支持 `--delete`），凭据只从 `COS_ENV_FILE` 读取、不进入前端。用 systemd 以 `EnvironmentFile=/opt/businessEducation-api/.env` 启动 `node /opt/businessEducation-api/server.js`，并在 443 server 块的静态配置**之前**加入：
+
+```nginx
+location /businessEducation/api/ {
+    proxy_pass http://127.0.0.1:3312/api/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 12m;
+    proxy_read_timeout 120s;
+    add_header Cache-Control "no-store" always;
+}
+```
+
+接口：`GET /api/healthz`、`GET /api/session`、`POST /api/login`、`POST /api/logout`、`POST /api/upload`（JSON `{name, data}`，`data` 为 base64）、`GET /api/uploads?limit=`、`DELETE /api/uploads/:id`。上传限制单文件 6 MB、类型白名单 `.html/.htm/.md/.markdown/.txt/.json/.png/.jpg/.jpeg/.gif/.webp/.avif`；zip 不直接上传，改为上传净化后的 HTML 版本。COS 键按 `businessEducation/uploads/YYYYMM/<随机>-<文件名>` 生成，上传记录在服务端 `DATA_DIR/uploads.json`。
 
 ## 实现边界
 
-这是纯前端原型，按需求文档推荐默认值做了取舍：
+这是学习用的轻量实现，按需求文档推荐默认值做了取舍：
 
 | 决策 | 采用 |
 | --- | --- |
 | 界面风格 | 两套可切换，默认漫画清新风 |
 | 上传可见性 | 默认仅自己可见，公开需后台审核 |
 | HTML 脚本 | 不允许 |
-| 账号 | 本地演示档案（昵称），**无服务端鉴权与密码**；正式环境须按 PRD §10 实现服务端权限校验 |
+| 账号 | 单管理员账号（默认 `luli`），服务端鉴权 + 签名 Cookie；无注册、无多角色，密码仅存服务端 `.env` |
+| 上传存储 | 原件存 COS；净化正文与学习数据仍存 `localStorage`，无跨设备同步 |
 | 付费 / 社区 | 不涉及 |
 
-其余边界：PDF / URL 快照（P1/P2）未实现；无跨设备同步，可通过导出 JSON 备份迁移；内容存 `localStorage`，单篇建议 ≤ 1 MB；骨架连线为按卡片坐标生成的贝塞尔曲线（非力导向布局），反馈关系走底部回环；无 SSR/SEO、i18n 多语言与自动化测试脚本。
+其余边界：PDF / URL 快照（P1/P2）未实现；可通过导出 JSON 备份迁移本地数据；单篇净化正文建议 ≤ 1 MB；骨架连线为按卡片坐标生成的贝塞尔曲线（非力导向布局），反馈关系走底部回环；无 SSR/SEO、i18n 多语言与自动化测试脚本。
 
 ## 快速验证
 
 1. `#/frameworks` 查看体系骨架（悬停连线看关系说明），依次切换「认知路径」「关系清单」「框架列表」与层级筛选；点击模块进 `#/frameworks/module/:id` 看上下游。
-2. 顶栏圆形按钮切换两套主题；`#/settings` 可关闭动效、导出/清空数据。
-3. `#/tools/unit` 把流失率改成 `0` 或负数会显示行内校验；`#/tools/canvas` 保存后到「我的 → 实操成果」查看。
-4. `#/upload` 上传含 `<script>`、`onerror`、`javascript:` 链接、`position:fixed` 的 HTML，查看清洗提示与预览（脚本不执行、布局不被覆盖）。
-5. 上传 zip（含 `index.html`、`assets/*.css`、`assets/*.png`）验证资源内嵌与 `../` 路径被忽略。
-6. 上传时选择「公开」后到 `#/admin` 审核通过，内容才出现在内容中心。
-7. `#/mentors/new` 上传头像 + 名字 + HTML 文档，保存后在详情页阅读；可继续添加文档或编辑资料，内置示例只读。
+2. 顶栏圆形按钮切换两套主题；`#/settings` 用管理员账号登录，顶栏会显示「luli · 管理员」，可关闭动效、导出/清空数据。
+3. `#/admin` 的「云端文件」面板列出 COS 上的原件，可打开或删除；未登录时服务端接口返回 401。
+4. `#/tools/unit` 把流失率改成 `0` 或负数会显示行内校验；`#/tools/canvas` 保存后到「我的 → 实操成果」查看。
+5. `#/upload` 上传含 `<script>`、`onerror`、`javascript:` 链接、`position:fixed` 的 HTML，查看清洗提示与预览（脚本不执行、布局不被覆盖）；原件会存入 COS，出现「云端原件（COS）」入口。
+6. 上传 zip（含 `index.html`、`assets/*.css`、`assets/*.png`）验证资源内嵌与 `../` 路径被忽略（zip 以净化后的 HTML 版本上传 COS）。
+7. 上传时选择「公开」后到 `#/admin` 审核通过，内容才出现在内容中心。
+8. `#/mentors/new` 上传头像 + 名字 + HTML 文档，头像与文档原件写入 COS，保存后在详情页阅读；可继续添加文档或编辑资料，内置示例只读。

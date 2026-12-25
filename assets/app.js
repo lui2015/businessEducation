@@ -2,7 +2,7 @@
    应用路由与视图
    ============================================================ */
 (function () {
-  var D = window.BIZ_DATA, S = window.Store, Z = window.Sanitize;
+  var D = window.BIZ_DATA, S = window.Store, Z = window.Sanitize, C = window.Cloud;
   var app = document.getElementById('app');
   var esc = Z.esc;
   var uploadDraft = null;   // 上传/编辑草稿（会话内）
@@ -69,7 +69,18 @@
       </div><span class="badge-num nowrap">${esc(date(c.createdAt))}</span></a>`;
   }
   function safeAvatar(src) {
-    return /^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(String(src || '')) ? src : '';
+    var s = String(src || '');
+    if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(s)) return s;
+    return C.cosUrlAllowed(s) ? s : '';
+  }
+  function cloudBadge(cos) {
+    return cos && cos.url ? `<a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(cos.url)}">云端原件（COS）↗</a>` : '';
+  }
+  function cloudStatusLine() {
+    if (!C.state.checked) return '正在检测云端服务…';
+    if (!C.state.available) return '当前为离线原型：云端服务未连接，文件仅保存在本浏览器。';
+    if (C.isAdmin()) return `管理员 <b>${esc(C.state.username)}</b> 已登录 · 上传文件将写入 COS ${esc(C.state.bucket)}`;
+    return '云端服务已连接，<b>上传文件需要管理员登录</b>。';
   }
   function avatarHtml(m, size) {
     var src = safeAvatar(m.avatar);
@@ -436,7 +447,7 @@
   function contentView(id) {
     var c = S.getContent(id);
     if (!c) return notFound();
-    if (!S.canView(c)) return `<div class="section" style="margin-top:40px">${empty('这是仅自己可见的内容，请先创建本地学习档案。', '#/settings', '去设置')}</div>`;
+    if (!S.canView(c)) return `<div class="section" style="margin-top:40px">${empty('这是仅自己可见的内容，请以管理员账号登录。', '#/settings', '去登录')}</div>`;
     var isUser = c.kind === 'user';
     var toc = [];
     if (!isUser) {
@@ -478,7 +489,8 @@
             <p class="muted small">v${c.version || 1} · ${esc(c.status)} · ${esc(c.license || '未标注')}</p>
             <div class="stack">${S.versionsOf(c.id).map(function (v) {
               return `<div class="spread"><span class="small">v${v.version} · ${esc(date(v.at))}</span><button class="btn btn-sm" data-action="rollback" data-id="${esc(c.id)}" data-version="${esc(v.id)}">回滚</button></div>`;
-            }).join('')}</div></div>` : ''}
+            }).join('')}</div>
+            ${c.cos ? `<div class="btn-row" style="margin-top:12px">${cloudBadge(c.cos)}</div><p class="muted small" style="margin-top:6px">原始文件存储于 COS · ${esc(c.cos.key || '')}</p>` : ''}</div>` : ''}
           <div class="notice">内容仅用于学习交流，不构成商业、投资或财务建议。</div>
         </aside>
       </div>`;
@@ -491,13 +503,14 @@
       var c = S.getContent(editId);
       if (c && c.kind === 'user') uploadDraft = {
         sourceType: c.sourceType, body: c.body, styles: c.styles || [], warnings: [],
-        title: c.title, summary: c.summary, fileName: '', editId: c.id,
+        cos: c.cos || null, title: c.title, summary: c.summary, fileName: '', editId: c.id,
         frameworkIds: (c.frameworkIds || []).slice(), tags: (c.tags || []).slice(),
         visibility: c.visibility, license: c.license || '原创'
       };
     }
     var d = uploadDraft;
-    var loginNotice = S.isLoggedIn() ? '' : `<div class="notice warn">当前是游客状态。上传与保存需要本地学习档案，<a href="#/settings"><b>去设置创建</b></a>（本地演示账号，不做服务端鉴权）。</div>`;
+    var loginNotice = S.isLoggedIn() ? `<div class="notice">${cloudStatusLine()}</div>`
+      : `<div class="notice warn">上传需要管理员账号，<a href="#/settings"><b>去设置登录</b></a>。${cloudStatusLine()}</div>`;
     var form = d ? `
       <div class="card" style="margin-top:20px"><div class="panel-title">2 · 补全元数据</div>
         <div class="form-grid">
@@ -533,6 +546,7 @@
           <button class="btn btn-primary" data-action="publish-upload">${d.editId ? '保存新版本并发布' : '发布内容'}</button>
           <button class="btn" data-action="draft-upload">保存草稿</button>
           <button class="btn btn-ghost" data-action="reset-upload">重新选择文件</button>
+          ${cloudBadge(d.cos)}
         </div>
       </div>` : '';
     return `<div class="section-head" style="margin-top:26px"><div><h1>${d && d.editId ? '编辑内容' : '上传商业知识内容'}</h1>
@@ -668,7 +682,8 @@
       }).join('')}</div>` : empty('还没有收藏。', '#/frameworks', '去逛框架库');
     }
     return `<div class="section-head" style="margin-top:26px"><div><h1>我的学习空间</h1>
-      <p>${S.isLoggedIn() ? '当前档案：' + esc(S.state.profile.name) + '（本地演示账号）' : '未创建本地档案，进度仅保存在本浏览器'}</p></div></div>
+      <p>${C.isAdmin() ? '当前管理员：' + esc(C.state.username) + ' · 学习进度保存在本浏览器'
+        : (S.isLoggedIn() ? '当前档案：' + esc(S.state.profile.name) : '未登录，进度仅保存在本浏览器')}</p></div></div>
       <div style="margin-bottom:18px">${chips(tabs, tab, function (v) { return '#/me?tab=' + v; })}</div>${body}`;
   }
   function settingsView() {
@@ -682,27 +697,41 @@
           <p class="muted small">关闭后禁用所有过渡与动画；系统设置了"减少动态效果"时同样生效。</p>
           <label class="check"><input type="checkbox" data-action="toggle-motion" ${S.state.motion ? 'checked' : ''}><span>启用界面动效</span></label>
           <button class="btn btn-sm" data-action="toggle-theme" style="margin-top:12px">快捷切换主题</button></div>
-        <div class="card"><div class="panel-title">本地学习档案</div>
-          ${S.isLoggedIn() ? `<p>已登录：<b>${esc(S.state.profile.name)}</b></p><button class="btn btn-sm" data-action="logout">退出档案</button>`
-            : `<form data-form="login"><div class="field"><label>昵称</label><input type="text" name="name" maxlength="24" placeholder="例如：小林" required></div>
-               <button class="btn btn-primary btn-sm" type="submit">创建本地档案</button></form>`}
-          <div class="notice" style="margin-top:14px">原型说明：这是纯前端本地档案，不是真实账号体系，没有服务端鉴权与密码存储；正式环境需按需求文档 §10 实现服务端权限校验。</div></div>
+        <div class="card"><div class="panel-title">管理员账号登录</div>
+          <p class="muted small">${cloudStatusLine()}</p>
+          ${C.state.available
+            ? (C.isAdmin()
+              ? `<p>当前管理员：<b>${esc(C.state.username)}</b>（角色 ${esc(C.state.role)}）</p>
+                 <div class="btn-row"><button class="btn btn-sm" data-action="admin-logout">退出登录</button><a class="btn btn-sm" href="#/admin">云端文件管理</a></div>`
+              : `<form data-form="admin-login">
+                   <div class="field"><label for="adm-user">账号</label><input type="text" id="adm-user" name="username" autocomplete="username" placeholder="管理员账号" required></div>
+                   <div class="field"><label for="adm-pass">密码</label><input type="password" id="adm-pass" name="password" autocomplete="current-password" placeholder="管理员密码" required></div>
+                   <button class="btn btn-primary btn-sm" type="submit">登录</button></form>`)
+            : (S.isLoggedIn()
+              ? `<p>离线档案：<b>${esc(S.state.profile.name)}</b></p><button class="btn btn-sm" data-action="logout">退出档案</button>`
+              : `<form data-form="login"><div class="field"><label>昵称</label><input type="text" name="name" maxlength="24" placeholder="例如：小林" required></div>
+                 <button class="btn btn-primary btn-sm" type="submit">创建离线档案</button></form>`)}
+          <div class="notice" style="margin-top:14px">管理员会话由服务端签发 HMAC 签名令牌，存放于 HttpOnly + Secure Cookie；上传接口在服务端强制校验登录态，密码不进入前端存储。</div></div>
         <div class="card"><div class="panel-title">数据管理</div>
           <p class="muted small">导出包含内容、版本、进度、成果与审计日志的 JSON 备份。</p>
           <div class="btn-row"><button class="btn btn-sm" data-action="export-data">导出全部数据</button>
             <a class="btn btn-sm" href="#/admin">后台与日志</a>
             <button class="btn btn-sm btn-danger" data-action="clear-data">清空本地数据</button></div></div>
       </div>
-      <div class="notice" style="margin-top:20px">当前实现相对 PRD 的边界：无服务端与真实账号、无 PDF / URL 快照、无跨设备同步（可通过导出/导入备份迁移）、上传资源以数据 URL 存于 localStorage（单篇内容建议 ≤ 1 MB）。</div>`;
+      <div class="notice" style="margin-top:20px">实现边界：管理员账号与上传文件走服务端 / COS；净化后的正文与学习进度仍存于本浏览器 localStorage，因此暂无跨设备同步（可导出备份迁移）；无 PDF / URL 快照。</div>`;
   }
   function adminView() {
     var pending = S.userContents().filter(function (c) { return c.status === 'pending'; });
     var all = S.userContents().filter(function (c) { return !c.deleted; });
-    return `<div class="section-head" style="margin-top:26px"><div><h1>后台管理</h1><p>本地演示：内容审核、框架库统计与审计日志</p></div></div>
+    return `<div class="section-head" style="margin-top:26px"><div><h1>后台管理</h1><p>管理员专属：云端文件（COS）、内容审核、框架库统计与审计日志</p></div></div>
+      ${C.isAdmin() ? '' : `<div class="notice warn">云端文件管理需要管理员登录，<a href="#/settings"><b>去设置登录</b></a>。</div>`}
       <div class="grid grid-4" style="margin-bottom:22px">${[
         ['框架', D.frameworks.length], ['案例', D.cases.length], ['用户内容', all.length], ['待审核', pending.length]
       ].map(function (x) { return `<div class="card"><div class="badge-num">${x[0]}</div><b style="font-size:26px;font-family:var(--font-title)">${x[1]}</b></div>`; }).join('')}</div>
       <div class="layout"><div class="stack">
+        <div class="card"><div class="spread"><div class="panel-title" style="margin:0">云端文件（COS · ${esc(C.state.bucket || 'lyman-1258661753')}）</div>
+          <button class="btn btn-sm" data-action="cloud-refresh">刷新列表</button></div>
+          <div id="cloud-uploads" class="stack"><p class="muted small">正在读取云端文件列表…</p></div></div>
         <div class="card"><div class="panel-title">待审核队列</div>
           ${pending.length ? `<div class="list">${pending.map(function (c) {
             return `<div class="list-item"><div class="li-main"><b>${esc(c.title)}</b><div class="li-sub">${esc(c.author)} · ${esc(c.license)} · ${esc(date(c.createdAt))}</div></div>
@@ -764,7 +793,7 @@
       <p>把一位大咖的头像、名字与 HTML 讲稿放在一起，跟着一个人系统学（已收录 ${list.length} 位，其中你上传 ${mine} 位）</p></div>
       <a class="btn btn-primary btn-sm" href="#/mentors/new">+ 上传大咖资料</a></div>
       <div class="grid grid-3">${list.map(cardMentor).join('')}</div>
-      <div class="notice" style="margin-top:22px">上传内容：头像（PNG/JPEG/GIF/WebP，≤ 2 MB）、名字、头衔与 HTML 文档（也支持 Markdown / 含资源的 zip）。文档沿用内容中心的安全管线：白名单净化 + iframe sandbox + CSP，预览与阅读使用同一渲染器。</div>`;
+      <div class="notice" style="margin-top:22px">上传内容：头像（PNG/JPEG/GIF/WebP，≤ 2 MB）、名字、头衔与 HTML 文档（也支持 Markdown / 含资源的 zip）。头像与文档原件（管理员登录后）存入 COS ${esc(C.state.bucket || 'lyman-1258661753')}；文档阅读沿用内容中心的安全管线：白名单净化 + iframe sandbox + CSP。</div>`;
   }
   function mentorView(id, q) {
     var m = S.getMentor(id); if (!m) return notFound();
@@ -783,7 +812,7 @@
         ${m.intro ? `<div class="notice">${esc(m.intro)}</div>` : ''}
         ${active ? `<div class="card"><div class="spread" style="margin-bottom:12px"><div><b>${esc(active.title)}</b>
           <div class="muted small">${esc(active.sourceType === 'md' ? 'Markdown' : 'HTML')} · ${esc(date(active.createdAt))}${active.fileName ? ' · ' + esc(active.fileName) : ''}</div></div>
-          ${m.builtin ? '' : `<button class="btn btn-sm btn-danger" data-action="del-mentor-doc" data-id="${esc(m.id)}" data-doc="${esc(active.id)}">删除文档</button>`}</div>
+          <div class="btn-row">${cloudBadge(active.cos)}${m.builtin ? '' : `<button class="btn btn-sm btn-danger" data-action="del-mentor-doc" data-id="${esc(m.id)}" data-doc="${esc(active.id)}">删除文档</button>`}</div></div>
           <iframe class="user-frame" title="${esc(active.title)}" sandbox="allow-same-origin" data-mentor-doc="${esc(m.id)}" data-doc="${esc(active.id)}"></iframe>
           <p class="muted small" style="margin-top:8px">文档在隔离沙箱中渲染：脚本禁用、CSS 作用域隔离、外部图片降级为占位图。</p></div>`
           : empty('这位大咖还没有 HTML 文档。', m.builtin ? '#/mentors' : '#/mentors/' + esc(m.id) + '/add-doc', m.builtin ? '返回列表' : '添加第一份文档')}
@@ -833,11 +862,13 @@
       ${d.doc ? `<div class="field" style="margin-top:14px"><label for="mt-doc-title">文档标题</label><input type="text" id="mt-doc-title" maxlength="120" value="${esc(d.doc.title)}"></div>
         ${d.doc.warnings.length ? `<div class="notice warn"><b>解析与清洗提示（${d.doc.warnings.length}）</b><ul style="margin:8px 0 0">${d.doc.warnings.map(function (w) { return `<li>${esc(w)}</li>`; }).join('')}</ul></div>` : '<div class="notice">解析通过，未发现需要拦截的内容。</div>'}
         <div style="margin-top:14px"><div class="panel-title">文档预览（与正式阅读使用同一渲染器）</div>
-          <iframe class="user-frame" title="文档预览" sandbox="allow-same-origin" data-mentor-preview></iframe></div>` : ''}
+          <iframe class="user-frame" title="文档预览" sandbox="allow-same-origin" data-mentor-preview></iframe>
+          ${d.doc.cos ? `<div class="btn-row" style="margin-top:10px">${cloudBadge(d.doc.cos)}</div>` : ''}</div>` : ''}
     </div>`;
     return `<div class="section-head" style="margin-top:26px"><div><h1>${esc(titles[mode])}</h1>
       <p>头像 + 名字 + HTML 文档，组成一位可以跟着学的大咖</p></div><a class="btn btn-sm" href="${id ? '#/mentors/' + esc(id) : '#/mentors'}">返回</a></div>
-      ${S.isLoggedIn() ? '' : '<div class="notice warn">上传需要本地学习档案，<a href="#/settings"><b>去设置创建</b></a>（本地演示账号）。</div>'}
+      ${S.isLoggedIn() ? `<div class="notice">${cloudStatusLine()}</div>`
+        : `<div class="notice warn">上传头像与文档需要管理员账号，<a href="#/settings"><b>去设置登录</b></a>。</div>`}
       ${profileCard}${docCard}
       <div class="card" style="margin-top:20px"><label class="check"><input type="checkbox" id="mt-consent" ${d.consent ? 'checked' : ''}>
         <span>我确认有权上传并保存该头像与文档资料，且已标注来源；仅用于个人学习。</span></label>
@@ -883,7 +914,8 @@
     }
     app.innerHTML = html;
     $$('.nav a').forEach(function (a) { a.classList.toggle('active', a.dataset.nav === nav); });
-    $('#account-btn').textContent = S.isLoggedIn() ? S.state.profile.name + ' · 我的' : '登录 / 设置';
+    $('#account-btn').textContent = C.isAdmin() ? C.state.username + ' · 管理员'
+      : (C.state.available ? '管理员登录' : (S.isLoggedIn() ? S.state.profile.name + ' · 我的' : '登录 / 设置'));
     postRender();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -905,6 +937,28 @@
     if (mPreview && mentorDraft && mentorDraft.doc) mPreview.srcdoc = Z.srcdoc(mentorDraft.doc.body, mentorDraft.doc.styles || []);
     drawBlueprintLinks();
     updateReadProgress();
+    renderCloudUploads();
+  }
+  /* 后台：异步读取 COS 上传记录并渲染（不阻塞主视图） */
+  function renderCloudUploads() {
+    var box = $('#cloud-uploads');
+    if (!box) return;
+    if (!C.isAdmin()) {
+      box.innerHTML = '<p class="muted small">登录管理员账号后可查看与删除云端文件。</p>';
+      return;
+    }
+    C.uploads(100).then(function (items) {
+      if (!$('#cloud-uploads')) return;
+      var cur = $('#cloud-uploads');
+      cur.innerHTML = items.length ? items.map(function (it) {
+        return `<div class="list-item"><div class="li-main"><b>${esc(it.name)}</b>
+          <div class="li-sub">${esc(it.contentType)} · ${(it.size / 1024).toFixed(1)} KB · ${esc(date(it.at))} · ${esc(it.key)}</div></div>
+          <div class="btn-row"><a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(it.url)}">打开</a>
+          <button class="btn btn-sm btn-danger" data-action="cloud-delete" data-id="${esc(it.id)}">删除</button></div></div>`;
+      }).join('') : '<p class="muted small">暂无云端文件。上传 HTML 文档或头像后会显示在这里。</p>';
+    }).catch(function (e) {
+      if ($('#cloud-uploads')) $('#cloud-uploads').innerHTML = '<p class="muted small">读取失败：' + esc(e.message) + '</p>';
+    });
   }
   /* 骨架关系连线：按模块卡片实际位置生成 SVG 曲线 */
   function drawBlueprintLinks() {
@@ -1012,6 +1066,15 @@
       if (confirm('确定删除这份文档吗？')) { S.deleteMentorDoc(el.dataset.id, el.dataset.doc); render(); toast('文档已删除'); }
     },
     'logout': function () { S.logout(); render(); toast('已退出本地档案'); },
+    'admin-logout': function () {
+      C.logout().then(function () { toast('管理员已退出登录'); });
+    },
+    'cloud-refresh': function () { renderCloudUploads(); toast('云端文件列表已刷新'); },
+    'cloud-delete': function (el) {
+      if (!confirm('确定从 COS 删除这份云端文件吗？此操作不可恢复。')) return;
+      C.remove(el.dataset.id).then(function () { toast('云端文件已删除'); renderCloudUploads(); })
+        .catch(function (e) { toast('删除失败：' + e.message); });
+    },
     'export-data': function () { download('bizschool-backup.json', S.exportData(), 'application/json'); },
     'clear-data': function () {
       if (confirm('将清空所有本地内容、大咖资料、进度与笔记（主题设置保留），确定吗？')) { S.clearAll(); uploadDraft = null; mentorDraft = null; render(); toast('本地数据已清空'); }
@@ -1027,7 +1090,7 @@
     var patch = {
       title: f.title, summary: f.summary, tags: f.tags, frameworkIds: f.frameworkIds,
       visibility: f.visibility, license: f.license, body: uploadDraft.body,
-      styles: uploadDraft.styles, sourceType: uploadDraft.sourceType,
+      styles: uploadDraft.styles, sourceType: uploadDraft.sourceType, cos: uploadDraft.cos || null,
       status: status === 'draft' ? 'draft' : (f.visibility === 'public' ? 'pending' : 'published'),
       minutes: Math.max(2, Math.round(plain(uploadDraft.body).length / 400))
     };
@@ -1063,8 +1126,28 @@
   function docFromDraft(doc) {
     return {
       id: S.uid('mdoc'), title: doc.title || '未命名文档', body: doc.body, styles: doc.styles || [],
-      sourceType: doc.sourceType, fileName: doc.fileName || '', warnings: doc.warnings || [], createdAt: S.now()
+      sourceType: doc.sourceType, fileName: doc.fileName || '', warnings: doc.warnings || [],
+      cos: doc.cos || null, createdAt: S.now()
     };
+  }
+  /* 原件写入 COS；zip 不在后端白名单内，改为上传净化后的 HTML 版本。
+     净化正文仍保留在 localStorage，供 sandbox iframe 渲染，二者各司其职。 */
+  async function cloudSave(name, file, parsed) {
+    if (!C.isAdmin()) return null;
+    var ext = (String(name).match(/\.[^.]+$/) || [''])[0].toLowerCase();
+    var allowed = /^\.(html|htm|md|markdown|txt|json|png|jpe?g|gif|webp|avif)$/.test(ext);
+    var payload = allowed ? file
+      : new Blob([Z.srcdoc(parsed.body, parsed.styles || [])], { type: 'text/html;charset=utf-8' });
+    var uploadName = allowed ? name : (String(name).replace(/\.[^.]+$/, '') || 'document') + '.html';
+    try {
+      toast('正在上传原件到 COS …');
+      var item = await C.upload(uploadName, payload);
+      return item;
+    } catch (e) {
+      toast('云端上传失败：' + e.message);
+      console.error('[BizSchool] COS 上传失败', e);
+      return null;
+    }
   }
   function saveMentor() {
     if (!mentorDraft) return;
@@ -1103,9 +1186,11 @@
       toast('正在解析 ' + file.name + ' …');
       var p = await Z.parseFile(file);
       syncMentorForm();
+      var item = await cloudSave(file.name, file, p);
+      if (!mentorDraft) return;
       mentorDraft.doc = { title: p.title, body: p.body, styles: p.styles, sourceType: p.sourceType,
-                          fileName: p.fileName, warnings: p.warnings };
-      render(); toast('解析完成，请确认标题并预览');
+                          fileName: p.fileName, warnings: p.warnings, cos: item };
+      render(); toast('解析完成，请确认标题并预览' + (item ? '（原件已存入 COS）' : ''));
     } catch (e) {
       toast('解析失败：' + (e && e.message ? e.message : '未知错误'));
       console.error('[BizSchool] 大咖文档解析失败', e);
@@ -1114,8 +1199,16 @@
   async function handleMentorAvatar(file) {
     try {
       syncMentorForm();
-      mentorDraft.avatar = await Z.readImage(file);
-      render(); toast('头像已选择');
+      var local = await Z.readImage(file);          // 文件头与 MIME 校验
+      var item = null;
+      if (C.isAdmin()) {
+        try { toast('正在上传头像到 COS …'); item = await C.upload(file.name, file); }
+        catch (e) { toast('云端上传失败：' + e.message); }
+      }
+      if (!mentorDraft) return;
+      mentorDraft.avatar = item ? item.url : local; // 云端优先，离线时退回本地数据 URL
+      mentorDraft.avatarCos = item;
+      render(); toast(item ? '头像已上传到 COS' : '头像已选择（本地）');
     } catch (e) { toast('头像上传失败：' + (e && e.message ? e.message : '未知错误')); }
   }
 
@@ -1123,8 +1216,9 @@
     try {
       toast('正在解析 ' + file.name + ' …');
       var parsed = await Z.parseFile(file);
+      var item = await cloudSave(file.name, file, parsed);
       uploadDraft = Object.assign(parsed, {
-        frameworkIds: [], tags: [], visibility: 'private', license: '原创',
+        cos: item, frameworkIds: [], tags: [], visibility: 'private', license: '原创',
         editId: uploadDraft && uploadDraft.editId ? uploadDraft.editId : null
       });
       // 编辑态保留原有关联与元数据
@@ -1139,7 +1233,7 @@
         }
       }
       render();
-      toast('解析完成，请补全元数据并预览');
+      toast('解析完成，请补全元数据并预览' + (item ? '（原件已存入 COS）' : ''));
     } catch (e) {
       toast('解析失败：' + (e && e.message ? e.message : '未知错误'));
       console.error('[BizSchool] 上传解析失败', e);
@@ -1171,7 +1265,19 @@
     var form = e.target;
     if (!form.dataset.form) return;
     e.preventDefault();
-    if (form.dataset.form === 'login') { S.login(form.elements.name.value.trim() || '学习者'); render(); toast('本地学习档案已创建'); }
+    if (form.dataset.form === 'login') { S.login(form.elements.name.value.trim() || '学习者'); render(); toast('离线学习档案已创建'); }
+    if (form.dataset.form === 'admin-login') {
+      var btn = $('button[type="submit"]', form);
+      var user = form.elements.username.value.trim(), pass = form.elements.password.value;
+      if (btn) { btn.disabled = true; btn.textContent = '登录中…'; }
+      C.login(user, pass).then(function (r) {
+        S.login(r.username);   // 本地作者名与审计日志沿用管理员账号
+        render(); toast('管理员 ' + r.username + ' 已登录');
+      }).catch(function (e) {
+        toast('登录失败：' + e.message);
+        if (btn) { btn.disabled = false; btn.textContent = '登录'; }
+      });
+    }
     if (form.dataset.form === 'note') {
       var body = form.elements.body.value.trim();
       if (!body) { toast('笔记内容不能为空'); return; }
@@ -1208,4 +1314,6 @@
 
   window.App = { toast: toast, render: render };
   render();
+  // 启动时探测云端 API 与管理员会话；无后端时自动降级为离线原型
+  C.refresh().then(function () { render(); });
 })();
