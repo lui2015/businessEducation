@@ -173,22 +173,35 @@
   function frameworksView(q) {
     var view = q.get('view') || 'structure';
     if (q.get('view') === 'graph') view = 'structure';           // 兼容旧链接
-    var lay = STAGE_LAYER[q.get('layer') || q.get('stage') || ''] || q.get('layer') || q.get('stage') || '';
     if (!['structure', 'path', 'relations', 'list'].includes(view)) view = 'structure';
-    if (lay && !layer(lay)) lay = '';
+    var layerScoped = view === 'structure' || view === 'list';  // 只有这两个视图按层级收窄
+    var lay = STAGE_LAYER[q.get('layer') || q.get('stage') || ''] || q.get('layer') || q.get('stage') || '';
+    if (!layerScoped || (lay && !layer(lay))) lay = '';
     var tabs = [{ value: 'structure', label: '体系骨架' }, { value: 'path', label: '认知路径' },
                 { value: 'relations', label: '关系清单' }, { value: 'list', label: '框架列表' }];
     var body = view === 'structure' ? blueprintView(lay)
              : view === 'path' ? cognitivePathView()
              : view === 'relations' ? relationsView()
              : groupedListView(lay);
+    var viewName = tabs.filter(function (t) { return t.value === view; })[0].label;
+    var mods = lay ? modulesInLayer(lay) : D.modules;
+    var nFw = mods.reduce(function (s, m) { return s + m.frameworkIds.length; }, 0);
+    var state = layerScoped
+      ? viewName + ' › ' + (lay ? layer(lay).name : '全部层级') + ' · ' + mods.length + ' 模块 / ' + nFw + ' 框架'
+      : viewName + ' · 覆盖全部 ' + D.layers.length + ' 层';
+    var layerFilter = layerScoped
+      ? chips([{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
+          return { value: l.id, label: 'L' + l.order + ' ' + l.short };
+        })), lay, function (v) { return fwHref(view, v); })
+      : '<span class="fw-filter-hint">该视图看完整链路，不按层级收窄</span>';
     return `<div class="section-head" style="margin-top:26px"><div><h1>互联网商业框架体系</h1>
       <p>${D.layers.length} 层 · ${D.modules.length} 模块 · ${D.frameworks.length} 个框架 · ${D.relations.length} 条关系，先看结构，再看内容</p></div></div>
-      <div class="stack" style="margin-bottom:20px">
-        ${chips(tabs, view, function (v) { return fwHref(v, lay); })}
-        ${chips([{ value: '', label: '全部层级' }].concat(D.layers.map(function (l) {
-          return { value: l.id, label: 'L' + l.order + ' ' + l.short };
-        })), lay, function (v) { return fwHref(view, v); })}
+      <div class="fw-filter-bar">
+        <div class="fw-filter-group"><span class="fw-filter-label">视图</span>
+          ${chips(tabs, view, function (v) { return fwHref(v, (v === 'structure' || v === 'list') ? lay : ''); })}</div>
+        <span class="fw-filter-sep" aria-hidden="true">›</span>
+        <div class="fw-filter-group"><span class="fw-filter-label">该视图内 · 层级</span>${layerFilter}</div>
+        <span class="fw-filter-state">${esc(state)}</span>
       </div>${body}`;
   }
 

@@ -338,6 +338,15 @@ html[data-theme="fresh"] .mentor-avatar-lg, html[data-theme="fresh"] .mentor-ava
 .mentor-head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .doc-item.active { border-color: var(--accent); background: var(--accent-soft); }
 
+/* 框架体系：一行筛选（视图 › 该视图内的层级范围） */
+.fw-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px; }
+.fw-filter-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fw-filter-label { font-size: 11px; font-weight: 800; color: var(--ink-2); white-space: nowrap; }
+.fw-filter-sep { color: var(--accent-ink); font-size: 18px; font-weight: 800; }
+html[data-theme="cyber"] .fw-filter-sep { color: var(--accent); }
+.fw-filter-state { margin-left: auto; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.fw-filter-hint { font-size: 12px; color: var(--ink-2); }
+
 /* 框架体系：主干 / 骨架 / 关系 / 认知路径 */
 .bp-mainline { display: flex; gap: 8px; align-items: stretch; position: relative; }
 .bp-main-arrow { align-self: center; color: var(--rel-flow); font-size: 18px; font-weight: 800; flex: none; }
@@ -556,6 +565,8 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   .bp-chain-node { flex: 1 1 42%; }
   .bp-main-arrow { display: none; }
   .bp-layer { grid-template-columns: 1fr; }
+  .fw-filter-state { margin-left: 0; }
+  .fw-filter-sep { display: none; }
   .tm-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
