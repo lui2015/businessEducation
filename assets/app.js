@@ -68,6 +68,21 @@
         ${(c.frameworkIds || []).slice(0, 2).map(function (id) { return `<span class="chip">${esc(fw(id) ? fw(id).name : id)}</span>`; }).join('')}</div>
       </div><span class="badge-num nowrap">${esc(date(c.createdAt))}</span></a>`;
   }
+  function contentKind(c) {
+    return c.isCase || c.sourceType === 'case' ? '案例' : c.sourceType === 'md' ? 'Markdown'
+      : c.sourceType === 'html' ? 'HTML' : '文章';
+  }
+  function cardContentGrid(c) {
+    return `<a class="card card-hover card-outlined ct-card" href="#/contents/${esc(c.id)}">
+      <div class="spread"><span class="chip tag-2">${esc(contentKind(c))}</span>
+        ${c.kind === 'user' ? statusChip(c) : '<span class="badge-num">官方内容</span>'}</div>
+      <h3>${esc(c.title)}</h3>
+      <p class="ct-summary">${esc(c.summary || plain(c.body).slice(0, 100))}</p>
+      <div class="ct-tags">${(c.frameworkIds || []).slice(0, 2).map(function (id) {
+        return `<span class="chip">${esc(fw(id) ? fw(id).name : id)}</span>`;
+      }).join('')}</div>
+      <div class="ct-foot"><span class="muted">${esc(c.author)}</span><span class="badge-num">${esc(date(c.createdAt))}</span></div></a>`;
+  }
   function safeAvatar(src) {
     var s = String(src || '');
     if (/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(s)) return s;
@@ -422,9 +437,22 @@
         <a class="btn btn-sm" href="#/tools">打开实操工具</a></div></aside></div>`;
   }
 
+  /* 云端环境只有管理员能上传；无后端的离线原型沿用本地档案 */
+  function canUpload() { return C.isAdmin() || (!C.state.available && S.isLoggedIn()); }
+  function contentsHref(type, fwId, view) {
+    var p = [];
+    if (type && type !== 'all') p.push('type=' + type);
+    if (fwId) p.push('framework=' + fwId);
+    if (view && view !== 'grid') p.push('view=' + view);
+    return '#/contents' + (p.length ? '?' + p.join('&') : '');
+  }
+
   /* ---------------- 内容中心 / 阅读 ---------------- */
   function contentsView(q) {
     var type = q.get('type') || 'all', fwFilter = q.get('framework') || '';
+    var view = q.get('view') || 'grid';
+    if (fwFilter && !fw(fwFilter)) fwFilter = '';
+    if (['grid', 'list'].indexOf(view) < 0) view = 'grid';
     var all = S.allContents().filter(function (c) { return S.canView(c); });
     var list = all.filter(function (c) {
       if (type === 'case' && !c.isCase) return false;
@@ -435,15 +463,26 @@
     });
     var filters = [{ value: 'all', label: '全部 ' + all.length }, { value: 'article', label: '内置文章' },
                    { value: 'case', label: '案例 ' + D.cases.length }, { value: 'user', label: '我上传的' }];
-    return `<div class="section-head" style="margin-top:26px"><div><h1>内容中心</h1><p>官方文章、案例拆解与你上传的资料，统一挂载到框架节点</p></div>
-      <a class="btn btn-primary btn-sm" href="#/upload">+ 上传内容</a></div>
-      <div class="stack" style="margin-bottom:18px">${chips(filters, type, function (v) { return '#/contents' + (v === 'all' ? '' : '?type=' + v); })}
-      <div class="row"><label class="small muted" for="fw-filter">按框架筛选</label>
-        <select id="fw-filter" style="max-width:260px"><option value="">全部框架</option>
-        ${D.layers.map(function (l) { return `<optgroup label="L${l.order} ${esc(l.name)}">${modulesInLayer(l.id).map(function (m) {
-          return m.frameworkIds.map(function (id) { return `<option value="${esc(id)}" ${fwFilter === id ? 'selected' : ''}>${esc(m.name)} · ${esc(fw(id).name)}</option>`; }).join('');
-        }).join('')}</optgroup>`; }).join('')}</select></div></div>
-      ${list.length ? `<div class="list">${list.map(cardContent).join('')}</div>` : empty('这里还没有内容，先上传一篇自己的资料吧。', '#/upload', '去上传')}`;
+    return `<div class="section-head" style="margin-top:26px"><div><h1>内容中心</h1>
+      <p>官方文章、案例拆解与管理员上传的资料，统一挂载到框架节点</p></div>
+      ${canUpload() ? '<a class="btn btn-primary btn-sm" href="#/upload">+ 上传内容</a>' : '<span class="badge-num">仅管理员可上传</span>'}</div>
+      <div class="ct-filter-bar">
+        ${chips(filters, type, function (v) { return contentsHref(v, fwFilter, view); })}
+        <div class="ct-filter-right">
+          <div class="chip-row">${[{ value: 'grid', label: '▦ 九宫格' }, { value: 'list', label: '☰ 列表' }].map(function (v) {
+            return `<a class="chip ${v.value === view ? 'active' : ''}" href="${esc(contentsHref(type, fwFilter, v.value))}">${v.label}</a>`;
+          }).join('')}</div>
+          <label class="ct-select"><span>框架</span><select id="fw-filter"><option value="">全部框架</option>
+          ${D.layers.map(function (l) { return `<optgroup label="L${l.order} ${esc(l.name)}">${modulesInLayer(l.id).map(function (m) {
+            return m.frameworkIds.map(function (id) { return `<option value="${esc(id)}" ${fwFilter === id ? 'selected' : ''}>${esc(m.name)} · ${esc(fw(id).name)}</option>`; }).join('');
+          }).join('')}</optgroup>`; }).join('')}</select></label>
+          <span class="badge-num nowrap">${list.length} 篇</span>
+        </div>
+      </div>
+      ${list.length ? (view === 'grid' ? `<div class="ct-grid">${list.map(cardContentGrid).join('')}</div>`
+        : `<div class="list">${list.map(cardContent).join('')}</div>`)
+        : empty(canUpload() ? '当前筛选没有内容，换一个框架或上传一篇资料吧。' : '当前筛选没有内容，换一个框架试试。',
+                canUpload() ? '#/upload' : '#/contents', canUpload() ? '去上传' : '查看全部')}`;
   }
   function contentView(id) {
     var c = S.getContent(id);
@@ -499,6 +538,9 @@
 
   /* ---------------- 上传 ---------------- */
   function uploadView(q) {
+    if (!canUpload()) return `<div class="section-head" style="margin-top:26px"><div><h1>上传内容</h1>
+      <p>上传商业知识内容、头像与文档仅对管理员开放</p></div></div>
+      ${empty('请先以管理员账号登录，再上传内容。', '#/settings', '去登录')}`;
     var editId = q.get('edit');
     if (editId && (!uploadDraft || uploadDraft.editId !== editId)) {
       var c = S.getContent(editId);
@@ -510,8 +552,7 @@
       };
     }
     var d = uploadDraft;
-    var loginNotice = S.isLoggedIn() ? `<div class="notice">${cloudStatusLine()}</div>`
-      : `<div class="notice warn">上传需要管理员账号，<a href="#/settings"><b>去设置登录</b></a>。${cloudStatusLine()}</div>`;
+    var loginNotice = `<div class="notice">${cloudStatusLine()}</div>`;
     var form = d ? `
       <div class="card" style="margin-top:20px"><div class="panel-title">2 · 补全元数据</div>
         <div class="form-grid">
@@ -978,7 +1019,7 @@
     var list = S.allMentors(), mine = list.filter(function (m) { return !m.builtin; }).length;
     return `<div class="section-head" style="margin-top:26px"><div><h1>跟谁学</h1>
       <p>把一位大咖的头像、名字与 HTML 讲稿放在一起，跟着一个人系统学（已收录 ${list.length} 位，其中你上传 ${mine} 位）</p></div>
-      <a class="btn btn-primary btn-sm" href="#/mentors/new">+ 上传大咖资料</a></div>
+      ${canUpload() ? '<a class="btn btn-primary btn-sm" href="#/mentors/new">+ 上传大咖资料</a>' : '<span class="badge-num">仅管理员可上传</span>'}</div>
       <div class="grid grid-3">${list.map(cardMentor).join('')}</div>
       <div class="notice" style="margin-top:22px">上传内容：头像（PNG/JPEG/GIF/WebP，≤ 2 MB）、名字、头衔与 HTML 文档（也支持 Markdown / 含资源的 zip）。头像与文档原件（管理员登录后）存入 COS ${esc(C.state.bucket || 'lyman-1258661753')}；文档阅读沿用内容中心的安全管线：白名单净化 + iframe sandbox + CSP。</div>`;
   }
@@ -1015,6 +1056,9 @@
       </aside></div>`;
   }
   function mentorFormView(mode, id) {
+    if (!canUpload()) return `<div class="section-head" style="margin-top:26px"><div><h1>上传大咖资料</h1>
+      <p>上传头像与文档仅对管理员开放</p></div></div>
+      ${empty('请先以管理员账号登录，再上传资料。', '#/settings', '去登录')}`;
     var m = id ? S.getMentor(id) : null;
     if (id && !m) return notFound();
     if (m && m.builtin) return `<div class="section" style="margin-top:40px">${empty('内置示例不可编辑，你可以上传自己的大咖资料。', '#/mentors/new', '去上传')}</div>`;
@@ -1282,7 +1326,7 @@
 
   function saveUpload(status) {
     if (!uploadDraft) return;
-    if (!S.requireLogin()) return;
+    if (!canUpload()) { toast('只有管理员可以上传内容'); location.hash = '#/settings'; return; }
     var f = collectUploadForm();
     if (!f.title) { toast('请填写标题'); $('#up-title').focus(); return; }
     if (!f.consent) { toast('请确认来源与授权声明'); return; }
@@ -1350,7 +1394,7 @@
   }
   function saveMentor() {
     if (!mentorDraft) return;
-    if (!S.requireLogin()) return;
+    if (!canUpload()) { toast('只有管理员可以上传资料'); location.hash = '#/settings'; return; }
     syncMentorForm();
     var d = mentorDraft;
     if (!d.consent) { toast('请确认来源与授权声明'); return; }
@@ -1450,7 +1494,10 @@
     if (el.id === 'up-file' && el.files && el.files[0]) handleFile(el.files[0]);
     if (el.id === 'mt-avatar' && el.files && el.files[0]) handleMentorAvatar(el.files[0]);
     if (el.id === 'mt-doc' && el.files && el.files[0]) handleMentorDoc(el.files[0]);
-    if (el.id === 'fw-filter') location.hash = '#/contents' + (el.value ? '?framework=' + el.value : '');
+    if (el.id === 'fw-filter') {
+      var cq = parseHash().query;
+      location.hash = contentsHref(cq.get('type') || 'all', el.value, cq.get('view') || 'grid');
+    }
     if (el.id === 'tm-layer' || el.id === 'tm-type') {
       var tq = parseHash().query;
       location.hash = tmHref(tq.get('view') || 'map',
