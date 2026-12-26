@@ -456,34 +456,117 @@
       body: '<h2>两种心智模型</h2><p>AARRR 漏斗把用户从认知到推荐拆成线性阶段，适合找当前最卡的环节；飞轮强调环节之间的因果闭环，适合解释平台与生态型产品为什么会越转越快。</p><h2>飞轮要求"机制"，不要求"漂亮"</h2><p>"更多创作者 → 更多内容 → 更多读者"只是口号，除非你能说清为什么更多内容会提升读者留存、留存又如何变成新的创作者，并给每个箭头配一个可观测指标。</p><h2>摩擦力与初始推力</h2><p>飞轮停下来的地方常是供给质量、审核速度、匹配效率。第一圈通常靠官方自制内容或人工撮合推动，等密度起来再把机制交给生态。</p><blockquote>漏斗问"哪一步漏了"，飞轮问"哪一步最费劲"。</blockquote><p>两者并不冲突：飞轮里的每个环节都可以用漏斗指标去度量，也都需要护城河让累积的势能不被抄走。</p>' }
   ];
 
+  /* 学习路径三阶段：与四层九模块体系一一对应，逐级递进、逐级产出 */
+  var pathStages = [
+    { id: 'beginner', order: 1, name: '初级', label: '看懂生意',
+      subtitle: '建立全局观：钱从哪来、行业谁赚钱、一门生意由哪些格子组成',
+      goal: '能拿一张画布把任意一家互联网公司的商业模式讲清楚，并看懂它的收入模式与算账口径',
+      audience: '零基础 / 刚接触互联网商业的人', prerequisite: '无前置要求',
+      outcome: '一张填过的商业模式画布 + 一份收入模式对照笔记 + 一次 LTV/CAC 试算',
+      layers: ['context', 'design'],
+      modules: ['context-industry', 'design-customer', 'design-model'],
+      criteria: '能不看资料说出画布九格与 3 类收入模式，并解释 LTV 为什么用毛利而不是收入',
+      bridge: '看懂别人的生意之后，下一步是自己设计一门：把画布里假设最多的格子拿出来验证',
+      minutes: 120 },
+    { id: 'intermediate', order: 2, name: '中级', label: '做出一门小生意',
+      subtitle: '按「找人群 → 定价值 → 写方案 → 验证 → 算账」完整做一遍',
+      goal: '能把一个模糊机会变成可证伪的假设、可执行的实验，以及算得过账的定价与成本结构',
+      audience: '已能读懂画布与单位经济，想动手做项目的人', prerequisite: '完成初级，或能独立拆解一家公司的商业模式',
+      outcome: '一页精益画布 + 一份带阈值的实验设计 + 一份单位经济测算',
+      layers: ['design', 'validate'],
+      modules: ['design-customer', 'design-model', 'validate-demand', 'validate-economics'],
+      criteria: '能写出带样本与通过阈值的可证伪假设，并用 LTV/CAC、回本周期给出坚持 / 转向结论',
+      bridge: '需求与单位经济都成立，才轮到放大；否则回到设计层改人群、定价或价值主张',
+      minutes: 180 },
+    { id: 'advanced', order: 3, name: '高级', label: '放大与持续经营',
+      subtitle: '从指标树、飞轮与留存，到成本结构、目标节奏与数据回流',
+      goal: '能设计可放大的增长机制与经营护栏，并用真实数据回流修正上游的设计假设',
+      audience: '已有验证过的模式，或负责增长 / 经营指标的人', prerequisite: '完成中级，且手上有一组真实的留存与获客数据',
+      outcome: '一张指标树 + 一份飞轮与护城河诊断 + 一份季度目标与成本护栏',
+      layers: ['scale', 'validate', 'design'],
+      modules: ['scale-growth', 'scale-operation', 'validate-economics', 'design-platform'],
+      criteria: '能指出增长瓶颈、说清飞轮每个箭头对应的指标，并解释数据如何回流改定价与价值主张',
+      bridge: '经营沉淀的效率与数据会成为新壁垒，回到 L1 竞争位置重新审视站位，形成闭环',
+      minutes: 210 }
+  ];
+
   var paths = [
-    { id: 'p-7days', title: '7 天看懂互联网商业模式', summary: '从画布到算账再到增长，用 10 个节点建立完整全局观。', level: '零基础', minutes: 120,
+    { id: 'p-7days', stageId: 'beginner', order: 1, level: '初级 · 看懂生意', minutes: 120,
+      title: '7 天看懂互联网商业模式', summary: '从行业结构、画布与收入模式入手，用 12 个节点建立完整全局观。',
+      moduleIds: ['context-industry', 'design-model', 'validate-economics'],
+      frameworkIds: ['bmc', 'model-types', 'five-forces', 'value-chain', 'unit-economics'],
+      objectives: [
+        { title: '读懂行业结构', detail: '用 PEST、五力与价值链看外部变化和议价权，判断钱沉淀在链条哪一环', output: '机会与约束清单（3 条以上，注明证据）' },
+        { title: '拆一家公司的商业模式', detail: '用商业模式画布九格对齐客户、交付侧与成本收入，再用收入模式库识别计费方式', output: '一张填满的商业模式画布 + 收入模式对照笔记' },
+        { title: '看懂收入与真实案例', detail: '对照 Netflix 订阅制、30 种模式速查表，理解计费单位与付费触发点', output: '2 个案例的收入来源 / 计费单位对照' },
+        { title: '第一次算账', detail: '掌握单位经济六个量与 LTV/CAC ≥ 3、回本 ≤ 12 周期等经验线，避开常见误区', output: '一次 LTV/CAC 试算（含口径说明）' }
+      ],
       nodes: [
-        { type: 'framework', ref: 'bmc', note: '先建立全局图' },
+        { type: 'framework', ref: 'bmc', note: '先建立全局图：九格分别回答什么' },
         { type: 'content', ref: 'a-start', note: '用四个问题读懂钱从哪来' },
         { type: 'framework', ref: 'model-types', note: '认识常见收入模式' },
-        { type: 'content', ref: 'a-models', note: '速查 30 种模式' },
+        { type: 'content', ref: 'a-models', note: '速查 30 种模式，找计费单位' },
         { type: 'case', ref: 'c-netflix', note: '看一个订阅制的真实拆解' },
-        { type: 'framework', ref: 'unit-economics', note: '开始算账' },
+        { type: 'framework', ref: 'five-forces', note: 'L1：判断行业里谁有议价权' },
+        { type: 'framework', ref: 'value-chain', note: 'L1：从供给到用户看价值分布' },
+        { type: 'tool', ref: 'bmc', note: '动手填一遍商业模式画布' },
+        { type: 'framework', ref: 'unit-economics', note: '开始算账：六个量与三条经验线' },
         { type: 'content', ref: 'a-unit', note: 'LTV/CAC 常见误区' },
-        { type: 'task', ref: 'unit', note: '动手算一次自己的项目' },
-        { type: 'framework', ref: 'aarrr', note: '把增长拆成五段' },
-        { type: 'case', ref: 'c-dropbox', note: '推荐机制与单位经济的组合' }
+        { type: 'task', ref: 'unit', note: '算一次自己的项目，保存测算成果' },
+        { type: 'case', ref: 'c-coffee', note: '用一杯咖啡校验算账口径' }
       ] },
-    { id: 'p-zero2one', title: '从 0 到 1 设计一门小生意', summary: '按"找人群 → 定价值 → 写方案 → 验证 → 放大"做一遍完整实操。', level: '动手实操', minutes: 180,
+    { id: 'p-zero2one', stageId: 'intermediate', order: 2, level: '中级 · 做出一门小生意', minutes: 180,
+      title: '从 0 到 1 设计一门小生意', summary: '按「找人群 → 定价值 → 写方案 → 验证 → 算账」做一遍完整实操，产出可判断的结论。',
+      moduleIds: ['design-customer', 'design-model', 'validate-demand', 'validate-economics'],
+      frameworkIds: ['jtbd', 'value-proposition', 'stp', 'lean-canvas', 'pricing', 'lean-startup', 'pmf', 'unit-economics', 'cashflow'],
+      objectives: [
+        { title: '锁定人群与真实任务', detail: '用 JTBD 还原情境与切换阻力，用 STP 选一小块打得赢的人群，用价值主张画布逐条对齐', output: '细分人群 + 一句话价值主张' },
+        { title: '写出可收钱的方案', detail: '精益画布圈出最危险的假设，商业模式画布补齐交付侧，用定价框架选计费单位与付费触发点', output: '一页精益画布 + 计费单位说明' },
+        { title: '设计最便宜的实验', detail: '把假设写成带样本、行为与阈值的可证伪句，用 MVP / PMF 判断达标、调整或转向', output: '实验设计（含通过阈值与成本上限）' },
+        { title: '算账并做决策', detail: '用单位经济与现金流算 LTV/CAC、回本周期与现金跑道，再给坚持 / 转向结论', output: '单位经济测算 + 决策记录' }
+      ],
       nodes: [
-        { type: 'framework', ref: 'jtbd', note: '先还原客户真实任务' },
-        { type: 'framework', ref: 'value-proposition', note: '把客户与产品逐条对齐' },
+        { type: 'framework', ref: 'jtbd', note: '先还原客户真实任务与切换阻力' },
+        { type: 'framework', ref: 'value-proposition', note: '把客户痛点与产品逐条对齐' },
         { type: 'framework', ref: 'stp', note: '选一小块打得赢的人群' },
         { type: 'framework', ref: 'lean-canvas', note: '一页纸写出待验证假设' },
-        { type: 'task', ref: 'canvas', note: '填一遍商业模式画布' },
+        { type: 'task', ref: 'canvas', note: '填一遍商业模式画布，保存成果' },
         { type: 'framework', ref: 'pricing', note: '选计费单位与付费触发点' },
-        { type: 'content', ref: 'a-pricing', note: '避开定价的三个坑' },
+        { type: 'content', ref: 'a-pricing', note: '避开成本加成、竞品对标、频繁打折三个坑' },
         { type: 'framework', ref: 'lean-startup', note: '设计最便宜的实验' },
+        { type: 'content', ref: 'a-mvp', note: '实验前先定阈值，避免事后解释' },
+        { type: 'framework', ref: 'pmf', note: '用关键行为判断需求是否成立' },
         { type: 'framework', ref: 'unit-economics', note: '验证账是否算得过来' },
         { type: 'task', ref: 'unit', note: '算 LTV/CAC 与回本周期' },
-        { type: 'framework', ref: 'north-star', note: '定一个代表价值的指标' },
-        { type: 'framework', ref: 'okr', note: '把策略变成季度动作' }
+        { type: 'framework', ref: 'cashflow', note: '算盈亏平衡销量与现金跑道' },
+        { type: 'case', ref: 'c-dropbox', note: '看推荐机制与单位经济如何组合' }
+      ] },
+    { id: 'p-scale', stageId: 'advanced', order: 3, level: '高级 · 放大与持续经营', minutes: 210,
+      title: '放大与持续经营', summary: '从指标树与增长机制到成本护栏与数据回流，把已验证的模式跑成长期生意。',
+      moduleIds: ['scale-growth', 'scale-operation', 'validate-economics', 'design-platform'],
+      frameworkIds: ['north-star', 'aarrr', 'retention', 'flywheel', 'platform', 'moat', 'cost-structure', 'okr', 'cashflow', 'strategy'],
+      objectives: [
+        { title: '建立指标树', detail: '用北极星指标定义价值瞬间，AARRR 找最卡的环节，留存曲线判断能否加大获客', output: '价值瞬间 + 指标口径 + 护栏指标清单' },
+        { title: '设计增长机制', detail: '用飞轮给每个箭头配可观测指标，判断平台结构与网络效应是否成立，用护城河守住累积势能', output: '飞轮环节与最大摩擦力诊断' },
+        { title: '建立经营护栏', detail: '拆解成本结构与边际成本，用 OKR 把策略变成季度动作，用现金流约束扩张节奏', output: '季度目标 + 规模经济假设 + 现金护栏' },
+        { title: '让数据回流', detail: '用真实 cohort 留存更新 LTV/CAC，用流失数据修正价值主张、分层与定价，回到竞争站位复审', output: '一轮假设修订记录（改了什么、依据是什么）' }
+      ],
+      nodes: [
+        { type: 'framework', ref: 'north-star', note: '先定义用户什么时候觉得值了' },
+        { type: 'framework', ref: 'aarrr', note: '五段现状，找最卡的一段' },
+        { type: 'framework', ref: 'retention', note: '看留存曲线是否走平' },
+        { type: 'tool', ref: 'aarrr', note: '填 AARRR 工作表，记录瓶颈与本周实验' },
+        { type: 'framework', ref: 'flywheel', note: '把增长写成有因果闭环的机制' },
+        { type: 'content', ref: 'a-flywheel', note: '飞轮与漏斗的分工、摩擦力与初始推力' },
+        { type: 'framework', ref: 'platform', note: '判断要不要做双边市场' },
+        { type: 'case', ref: 'c-meituan', note: '看双边市场的冷启动与密度' },
+        { type: 'framework', ref: 'moat', note: '什么能长期守住，别被抄走' },
+        { type: 'framework', ref: 'cost-structure', note: '拆前三大成本与边际成本' },
+        { type: 'framework', ref: 'cashflow', note: '用现金跑道约束扩张节奏' },
+        { type: 'framework', ref: 'okr', note: '把策略变成季度目标与周检查' },
+        { type: 'tool', ref: 'okr', note: '写 O / KR / 周检查方式并保存' },
+        { type: 'case', ref: 'c-figma', note: '免费增值、协作扩散与留存' },
+        { type: 'framework', ref: 'strategy', note: '反馈回流：重新审视竞争站位' }
       ] }
   ];
 
@@ -630,7 +713,7 @@
   window.BIZ_DATA = {
     layers: layers, modules: modules, relations: relations,
     relationTypes: relationTypes, cognitivePath: cognitivePath,
-    toolTypes: toolTypes, toolStages: toolStages,
+    toolTypes: toolTypes, toolStages: toolStages, pathStages: pathStages,
     demoMentors: demoMentors,
     stages: [
       { id: 'understand', name: '认知', question: '钱从哪来？行业什么结构？', order: 1 },

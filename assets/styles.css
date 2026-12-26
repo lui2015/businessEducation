@@ -510,6 +510,38 @@ html[data-theme="cyber"] .tm-module a { color: var(--accent); }
 .notice.warn { border-left-color: var(--warn); }
 .notice.danger { border-left-color: var(--danger); }
 
+/* 学习路径：三阶段主线 / 阶段卡 / 关键任务 */
+.ps-mainline { display: flex; gap: 8px; align-items: stretch; margin-bottom: 22px; }
+.ps-arrow { align-self: center; color: var(--rel-flow); font-size: 18px; font-weight: 800; flex: none; }
+.ps-node { flex: 1; min-width: 0; display: grid; gap: 5px; align-content: start; padding: 14px;
+  background: var(--panel); border: var(--border-soft); border-top: 3px solid var(--lc);
+  border-radius: var(--radius-sm); text-decoration: none; }
+.ps-node:hover { border-color: var(--lc); }
+.ps-node-no { font-family: var(--font-mono); font-size: 11px; font-weight: 800; color: var(--lc); }
+.ps-node b { font-size: 14px; }
+.ps-node small { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+.ps-list { display: grid; gap: 20px; }
+.ps-stage { border: var(--border-soft); border-left: 5px solid var(--lc); border-radius: var(--radius); background: var(--panel); padding: 18px; }
+.ps-head { margin-bottom: 16px; }
+.ps-no { font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: var(--lc); }
+.ps-head h2 { margin: 6px 0 2px; font-size: 21px; }
+.ps-head p { margin: 0 0 10px; font-size: 13px; }
+.ps-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ps-tasks { display: grid; gap: 10px; margin-top: 12px; }
+.ps-task { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px;
+  background: var(--panel-2); border: var(--border-soft); border-radius: var(--radius-sm); padding: 10px 12px; }
+.ps-task-no { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--lc); }
+.ps-task b { font-size: 13px; }
+.ps-task p { margin: 3px 0 6px; font-size: 12px; line-height: 1.6; }
+.ps-out { font-size: 12px; color: var(--lc); font-weight: 700; }
+.ps-facts { display: grid; gap: 4px; font-size: 12px; }
+.ps-facts span { color: var(--ink-2); font-weight: 700; margin-top: 6px; }
+.ps-facts b { font-weight: 600; }
+.ps-bridge { margin-top: 16px; padding-top: 10px; border-top: var(--border-soft); font-size: 12px; color: var(--ink-2); }
+.ps-intro { border: var(--border-soft); border-left: 4px solid var(--lc); border-radius: var(--radius-sm);
+  background: var(--panel-2); padding: 14px 16px; margin-bottom: 18px; font-size: 13px; }
+.ps-intro p { margin: 10px 0 0; line-height: 1.6; }
+
 /* 路径时间线 */
 .timeline { display: grid; gap: 0; }
 .tl-item { display: grid; grid-template-columns: 40px 1fr; gap: 14px; }
@@ -567,6 +599,10 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   .bp-layer { grid-template-columns: 1fr; }
   .fw-filter-state { margin-left: 0; }
   .fw-filter-sep { display: none; }
+  .ps-mainline { flex-wrap: wrap; }
+  .ps-node { flex: 1 1 42%; }
+  .ps-arrow { display: none; }
+  .ps-grid { grid-template-columns: 1fr; }
   .tm-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
@@ -577,6 +613,7 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
   .bp-chain-node { flex: 1 1 100%; }
   .bp-modules { grid-template-columns: 1fr; }
   .tm-modules { grid-template-columns: 1fr; }
+  .ps-node { flex: 1 1 100%; }
   .tm-filter-bar, .ct-filter-bar { gap: 10px; }
   .ct-grid { grid-template-columns: 1fr; }
   .topsearch { flex: 1; }

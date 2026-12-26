@@ -49,6 +49,7 @@
   function nodeInfo(n) {
     if (n.type === 'framework') { var f = fw(n.ref); return f ? { title: f.name, href: '#/frameworks/' + f.id, desc: f.oneLine, label: '框架' } : null; }
     if (n.type === 'content' || n.type === 'case') { var c = S.getContent(n.ref); return c ? { title: c.title, href: '#/contents/' + c.id, desc: c.summary, label: n.type === 'case' ? '案例' : '文章' } : null; }
+    if (n.type === 'tool') { var t = toolOf(n.ref); return t ? { title: t.name, href: t.href, desc: n.note || '按环节填写并保存为实操成果', label: '实操工具' } : null; }
     return { title: n.ref === 'canvas' ? '填写商业模式画布' : '算一次单位经济', href: '#/tools/' + n.ref, desc: n.note || '动手产出一份可保存的实操成果', label: '实操' };
   }
   function empty(text, href, label) {
@@ -125,11 +126,11 @@
     </section>
 
     <section class="section">
-      <div class="section-head"><div><h2>选一条路径走完</h2><p>每个节点都是框架、案例或一次动手实操</p></div><a class="btn btn-sm" href="#/paths">全部路径</a></div>
-      <div class="grid grid-2">${D.paths.map(function (p) {
+      <div class="section-head"><div><h2>按阶段走完三阶段路径</h2><p>初级看懂生意 → 中级做出一门小生意 → 高级放大与持续经营</p></div><a class="btn btn-sm" href="#/paths">全部阶段</a></div>
+      <div class="grid grid-3">${D.paths.map(function (p) {
         var pr = S.pathProgress(p);
         return `<a class="card card-hover card-outlined" href="#/paths/${esc(p.id)}">
-          <div class="spread"><span class="chip">${esc(p.level)}</span><span class="badge-num">${p.nodes.length} 节点 · ${p.minutes} min</span></div>
+          <div class="spread"><span class="chip">${esc(p.level.split(' · ')[0])}</span><span class="badge-num">${p.nodes.length} 节点 · ${p.minutes} min</span></div>
           <h3>${esc(p.title)}</h3><p class="muted small">${esc(p.summary)}</p>
           <div class="progress"><i style="width:${pr.pct}%"></i></div>
           <div class="progress-label" style="margin-top:6px">已完成 ${pr.done}/${pr.total}</div></a>`;
@@ -415,25 +416,93 @@
     </div>`;
   }
 
-  /* ---------------- 学习路径 ---------------- */
+  /* ---------------- 学习路径：初级 / 中级 / 高级 ---------------- */
+  function stageById(id) { return D.pathStages.filter(function (s) { return s.id === id; })[0] || null; }
+  function pathOfStage(id) { return D.paths.filter(function (p) { return p.stageId === id; })[0] || null; }
+  function stageLayersHtml(st) {
+    return st.layers.map(function (id) {
+      var l = layer(id);
+      return `<a class="chip" href="${esc(fwHref('structure', id))}">L${l.order} ${esc(l.short)} · ${esc(l.name)}</a>`;
+    }).join('');
+  }
+  function stageModulesHtml(st) {
+    return st.modules.map(function (id) {
+      var m = moduleById(id);
+      return m ? `<a class="chip" href="#/frameworks/module/${esc(id)}">${esc(m.name)} ↗</a>` : '';
+    }).join('');
+  }
+  function objectivesHtml(p) {
+    return `<div class="ps-tasks">${(p.objectives || []).map(function (o, i) {
+      return `<div class="ps-task"><span class="ps-task-no">${String(i + 1).padStart(2, '0')}</span>
+        <div><b>${esc(o.title)}</b><p class="muted small">${esc(o.detail)}</p>
+        <div class="ps-out">↳ 产出：${esc(o.output)}</div></div></div>`;
+    }).join('')}</div>`;
+  }
   function pathsView() {
-    return `<div class="section-head" style="margin-top:26px"><div><h1>学习路径</h1><p>把框架、文章、案例与实操串成一条可以走完的路线</p></div></div>
-      <div class="grid grid-2">${D.paths.map(function (p) {
-        var pr = S.pathProgress(p);
-        return `<div class="card card-outlined"><div class="spread"><span class="chip">${esc(p.level)}</span><span class="badge-num">${p.minutes} min</span></div>
-          <h3>${esc(p.title)}</h3><p class="muted small">${esc(p.summary)}</p>
-          <div class="progress"><i style="width:${pr.pct}%"></i></div><p class="progress-label">已完成 ${pr.done}/${pr.total}（${pr.pct}%）</p>
-          <a class="btn btn-primary btn-sm" href="#/paths/${esc(p.id)}">${pr.done ? '继续学习' : '开始学习'} →</a></div>`;
+    var totalNodes = D.paths.reduce(function (s, p) { return s + p.nodes.length; }, 0);
+    var doneAll = D.paths.reduce(function (s, p) { return s + S.pathProgress(p).done; }, 0);
+    return `<div class="section-head" style="margin-top:26px"><div><h1>学习路径</h1>
+      <p>3 阶段 · ${D.paths.length} 条路径 · ${totalNodes} 个节点，与四层九模块体系逐级对应，按阶段循序渐进</p></div>
+      <a class="btn btn-sm" href="#/frameworks">查看体系骨架</a></div>
+      <div class="ps-mainline">${D.pathStages.map(function (st, i) {
+        var p = pathOfStage(st.id), pr = S.pathProgress(p);
+        return `${i ? '<span class="ps-arrow" aria-hidden="true">→</span>' : ''}
+          <a class="ps-node" style="--lc:var(--layer-${st.order})" href="#/paths/${esc(p.id)}">
+            <span class="ps-node-no">阶段 ${st.order}</span><b>${esc(st.name)} · ${esc(st.label)}</b>
+            <small>${esc(st.goal.slice(0, 34))}…</small>
+            <div class="progress"><i style="width:${pr.pct}%"></i></div>
+            <span class="badge-num">${pr.done}/${pr.total} 节点 · ${p.minutes} min</span></a>`;
       }).join('')}</div>
-      <div class="notice" style="margin-top:20px">进度保存在本地档案中；勾选节点即可更新，换设备登录同一档案后可同步到导出的备份。</div>`;
+      <div class="ps-list">${D.pathStages.map(function (st) {
+        var p = pathOfStage(st.id), pr = S.pathProgress(p);
+        return `<section class="ps-stage" style="--lc:var(--layer-${st.order})">
+          <div class="ps-head">
+            <div class="spread"><span class="ps-no">阶段 ${st.order} · ${esc(st.name)}</span>
+              <span class="badge-num">${p.nodes.length} 个节点 · 约 ${p.minutes} min</span></div>
+            <h2>${esc(st.label)}</h2><p class="muted">${esc(st.subtitle)}</p>
+            <div class="chip-row">${stageLayersHtml(st)}<span class="chip tag-2">${st.modules.length} 个体系模块</span></div>
+          </div>
+          <div class="ps-grid"><div class="stack">
+            <div class="card"><div class="panel-title">关键学习任务（${(p.objectives || []).length}）</div>${objectivesHtml(p)}</div>
+            <div class="card"><div class="panel-title">学习目标与晋级标准</div>
+              <p><b>学完能做到：</b>${esc(st.goal)}</p>
+              <p><b>晋级标准：</b>${esc(st.criteria)}</p>
+              <p style="margin:0"><b>学完产出：</b>${esc(st.outcome)}</p></div>
+          </div><aside class="stack">
+            <div class="aside-card"><div class="panel-title">阶段信息</div>
+              <div class="ps-facts"><span>适合谁</span><b>${esc(st.audience)}</b>
+                <span>前置要求</span><b>${esc(st.prerequisite)}</b></div></div>
+            <div class="aside-card"><div class="panel-title">对应体系模块</div><div class="chip-row">${stageModulesHtml(st)}</div></div>
+            <div class="aside-card"><div class="panel-title">覆盖框架</div>
+              <div class="chip-row">${p.frameworkIds.map(function (id) {
+                return `<a class="chip tag-2" href="#/frameworks/${esc(id)}">${esc(fw(id) ? fw(id).name : id)}</a>`;
+              }).join('')}</div></div>
+            <div class="card"><div class="panel-title">${esc(p.title)}</div>
+              <p class="muted small">${esc(p.summary)}</p>
+              <div class="progress"><i style="width:${pr.pct}%"></i></div>
+              <p class="progress-label">已完成 ${pr.done}/${pr.total}（${pr.pct}%）</p>
+              <a class="btn btn-primary btn-sm" href="#/paths/${esc(p.id)}">${pr.done ? '继续学习' : '开始学习'} →</a></div>
+          </aside></div>
+          <div class="ps-bridge">↳ 衔接下一阶段：${esc(st.bridge)}</div></section>`;
+      }).join('')}</div>
+      <div class="notice" style="margin-top:20px">总体进度 ${doneAll}/${totalNodes} 个节点。勾选节点即更新进度，保存在本浏览器；实操节点会打开工具，成果存到「我的 → 实操成果」。</div>`;
   }
   function pathView(id) {
     var p = path(id); if (!p) return notFound();
-    var pr = S.pathProgress(p);
-    return `<div style="margin-top:22px"><a class="muted small" href="#/paths">← 返回路径列表</a></div>
-      <div class="section-head" style="margin-top:14px"><div><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p></div><span class="chip">${esc(p.level)}</span></div>
-      <div class="card" style="margin-bottom:22px"><div class="spread" style="margin-bottom:8px"><b>学习进度</b><span class="progress-label">${pr.done}/${pr.total} · ${pr.pct}%</span></div>
+    var st = stageById(p.stageId), pr = S.pathProgress(p);
+    var others = D.paths.filter(function (x) { return x.id !== p.id; });
+    return `<div style="margin-top:22px"><a class="muted small" href="#/paths">← 返回三阶段路径</a>
+      ${st ? ` · <span class="muted small">阶段 ${st.order} ${esc(st.name)} / ${esc(st.label)}</span>` : ''}</div>
+      <div class="section-head" style="margin-top:14px"><div><h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p></div>
+        <span class="chip">${esc(p.level)}</span></div>
+      ${st ? `<div class="ps-intro" style="--lc:var(--layer-${st.order})">
+        <div class="chip-row">${stageLayersHtml(st)}<span class="chip tag-2">${p.nodes.length} 节点 · 约 ${p.minutes} min</span></div>
+        <p><b>学完能做到：</b>${esc(st.goal)}</p>
+        <p><b>晋级标准：</b>${esc(st.criteria)}</p>
+        <p style="margin:0"><b>学完产出：</b>${esc(st.outcome)}</p></div>` : ''}
+      <div class="card" style="margin-bottom:18px"><div class="spread" style="margin-bottom:8px"><b>学习进度</b><span class="progress-label">${pr.done}/${pr.total} · ${pr.pct}%</span></div>
         <div class="progress"><i style="width:${pr.pct}%"></i></div></div>
+      <div class="card" style="margin-bottom:22px"><div class="panel-title">关键学习任务（${(p.objectives || []).length}）</div>${objectivesHtml(p)}</div>
       <div class="layout"><div class="timeline">${p.nodes.map(function (n, i) {
         var info = nodeInfo(n), done = S.isDone(p.id, i);
         return `<div class="tl-item"><div class="tl-rail"><div class="tl-dot ${done ? 'done' : ''}">${done ? '✓' : i + 1}</div>${i < p.nodes.length - 1 ? '<div class="tl-line"></div>' : ''}</div>
@@ -444,10 +513,23 @@
               <button class="btn btn-sm ${done ? 'btn-primary' : ''}" data-action="toggle-node" data-path="${esc(p.id)}" data-index="${i}">${done ? '✓ 已完成' : '标记完成'}</button></div>
           </div></div></div></div>`;
       }).join('')}</div>
-      <aside class="stack"><div class="aside-card"><div class="panel-title">路径说明</div>
-        <p class="muted small">节点可跳读；标记完成后自动记录进度。实操节点会打开工具，成果保存在「我的 → 实操成果」。</p></div>
-        <div class="aside-card"><div class="panel-title">建议节奏</div><p class="muted small">共 ${p.nodes.length} 个节点，约 ${p.minutes} 分钟。每天 2–3 个节点，学完立刻用画布或计算器做一遍。</p>
-        <a class="btn btn-sm" href="#/tools">打开实操工具</a></div></aside></div>`;
+      <aside class="stack">
+        ${st ? `<div class="aside-card"><div class="panel-title">阶段信息</div>
+          <div class="ps-facts"><span>适合谁</span><b>${esc(st.audience)}</b><span>前置要求</span><b>${esc(st.prerequisite)}</b></div>
+          <p class="muted small" style="margin-top:10px">${esc(st.bridge)}</p></div>
+        <div class="aside-card"><div class="panel-title">对应体系模块</div><div class="chip-row">${stageModulesHtml(st)}</div></div>` : ''}
+        <div class="aside-card"><div class="panel-title">覆盖框架</div>
+          <div class="chip-row">${(p.frameworkIds || []).map(function (fid) {
+            return `<a class="chip tag-2" href="#/frameworks/${esc(fid)}">${esc(fw(fid) ? fw(fid).name : fid)}</a>`;
+          }).join('')}</div></div>
+        <div class="aside-card"><div class="panel-title">建议节奏</div>
+          <p class="muted small">共 ${p.nodes.length} 个节点，约 ${p.minutes} 分钟。每天 2–3 个节点，学完立刻用画布、计算器或工作表做一遍；节点可跳读。</p>
+          <a class="btn btn-sm" href="#/tools">打开实操工具</a></div>
+        <div class="aside-card"><div class="panel-title">其他阶段</div>
+          <div class="stack">${others.map(function (x) {
+            return `<a class="muted small" href="#/paths/${esc(x.id)}">${esc(x.level)} →</a>`;
+          }).join('')}</div></div>
+      </aside></div>`;
   }
 
   /* 云端环境只有管理员能上传；无后端的离线原型沿用本地档案 */
@@ -1007,7 +1089,11 @@
     var cHit = S.allContents().filter(function (c) {
       return S.canView(c) && (c.title + c.summary + plain(c.body) + (c.tags || []).join(' ')).toLowerCase().indexOf(key) >= 0;
     });
-    var pHit = D.paths.filter(function (p) { return (p.title + p.summary).toLowerCase().indexOf(key) >= 0; });
+    var pHit = D.paths.filter(function (p) {
+      var st = stageById(p.stageId);
+      return (p.title + p.level + p.summary + (st ? st.name + st.label + st.goal : '') +
+        (p.objectives || []).map(function (o) { return o.title + o.detail; }).join(' ')).toLowerCase().indexOf(key) >= 0;
+    });
     var mHit = S.allMentors().filter(function (m) {
       return (m.name + (m.title || '') + (m.intro || '') + (m.tags || []).join(' ') +
         (m.docs || []).map(function (d) { return d.title + plain(d.body).slice(0, 400); }).join(' ')).toLowerCase().indexOf(key) >= 0;
@@ -1023,7 +1109,7 @@
       }).join('')}</div></section>` : ''}
       ${fwHit.length ? `<section class="section"><h2>框架（${fwHit.length}）</h2><div class="grid grid-3">${fwHit.map(cardFramework).join('')}</div></section>` : ''}
       ${cHit.length ? `<section class="section"><h2>内容与案例（${cHit.length}）</h2><div class="list">${cHit.map(cardContent).join('')}</div></section>` : ''}
-      ${pHit.length ? `<section class="section"><h2>学习路径</h2><div class="list">${pHit.map(function (p) { return `<a class="list-item" href="#/paths/${esc(p.id)}"><div class="li-main"><b>${esc(p.title)}</b><div class="li-sub">${esc(p.summary)}</div></div></a>`; }).join('')}</div></section>` : ''}
+      ${pHit.length ? `<section class="section"><h2>学习路径</h2><div class="list">${pHit.map(function (p) { return `<a class="list-item" href="#/paths/${esc(p.id)}"><div class="li-main"><b>${esc(p.title)} <span class="chip tag-2">${esc(p.level.split(' · ')[0])}</span></b><div class="li-sub">${esc(p.summary)}</div></div><span class="badge-num nowrap">${p.nodes.length} 节点</span></a>`; }).join('')}</div></section>` : ''}
       ${mHit.length ? `<section class="section"><h2>跟谁学 · 大咖（${mHit.length}）</h2><div class="grid grid-3">${mHit.map(cardMentor).join('')}</div></section>` : ''}
       ${!total ? `<div class="card"><p class="muted">没有找到相关内容。</p><div class="btn-row"><a class="btn btn-sm" href="#/frameworks">浏览框架库</a><a class="btn btn-sm" href="#/contents">内容中心</a><a class="btn btn-sm" href="#/mentors">跟谁学</a></div></div>` : ''}`;
   }
